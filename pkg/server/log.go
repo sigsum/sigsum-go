@@ -7,7 +7,7 @@ import (
 
 	"sigsum.org/sigsum-go/v2/pkg/api"
 	"sigsum.org/sigsum-go/v2/pkg/requests"
-	"sigsum.org/sigsum-go/v2/pkg/submit-token"
+	token "sigsum.org/sigsum-go/v2/pkg/submit-token"
 	"sigsum.org/sigsum-go/v2/pkg/types"
 )
 
@@ -63,6 +63,17 @@ func NewLog(config *Config, log api.Log) http.Handler {
 				return
 			}
 			if err = cth.ToASCII(w); err != nil {
+				logError(r.URL, err)
+			}
+		}))
+	server.register(http.MethodGet, types.EndpointCheckpoint, "",
+		http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			cp, err := log.Checkpoint(r.Context())
+			if err != nil {
+				reportError(w, r.URL, err)
+				return
+			}
+			if err = cp.ToASCII(w); err != nil {
 				logError(r.URL, err)
 			}
 		}))
