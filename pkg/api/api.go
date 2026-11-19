@@ -6,7 +6,7 @@ import (
 
 	"sigsum.org/sigsum-go/v2/pkg/checkpoint"
 	"sigsum.org/sigsum-go/v2/pkg/requests"
-	"sigsum.org/sigsum-go/v2/pkg/submit-token"
+	token "sigsum.org/sigsum-go/v2/pkg/submit-token"
 	"sigsum.org/sigsum-go/v2/pkg/types"
 )
 
@@ -16,6 +16,7 @@ import (
 // proofs, even though such requests are not allowed on the wire.
 type Log interface {
 	GetTreeHead(context.Context) (types.CosignedTreeHead, error)
+	Checkpoint(context.Context) (checkpoint.Checkpoint, error)
 	GetInclusionProof(context.Context, requests.InclusionProof) (types.InclusionProof, error)
 	GetConsistencyProof(context.Context, requests.ConsistencyProof) (types.ConsistencyProof, error)
 	GetLeaves(context.Context, requests.Leaves) ([]types.Leaf, error)

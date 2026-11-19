@@ -51,9 +51,9 @@ type Checkpoint struct {
 	// Represents the log's own signature on the checkpoint, i.e.,
 	// a signature line where the key name equals the checkpoint
 	// origin.
-	Signature crypto.Ed25519Signature
-	KeyId     KeyId // The key id associated with Signature
-
+	Signature    crypto.Ed25519Signature
+	KeyId        KeyId // The key id associated with Signature
+	Cosignatures map[KeyId]CosignatureLine
 }
 
 // Produces the checkpoint body, i.e., the data to be signed when
@@ -72,11 +72,40 @@ func VerifyTreeHead(key *crypto.Ed25519PublicKey, origin string, th *merkle.Tree
 	return key.Verify([]byte(FormatCheckpointBody(origin, th)), signature)
 }
 
+func (cp *Checkpoint) Equal(other *Checkpoint) bool {
+	if cp == nil || other == nil {
+		return cp == other
+	}
+	if cp.TreeHead != other.TreeHead ||
+		cp.Origin != other.Origin ||
+		cp.Signature != other.Signature ||
+		cp.KeyId != other.KeyId {
+		return false
+	}
+	if len(cp.Cosignatures) != len(other.Cosignatures) {
+		return false
+	}
+	for k, v := range cp.Cosignatures {
+		if otherV, ok := other.Cosignatures[k]; !ok || v != otherV {
+			return false
+		}
+	}
+	return true
+}
+
 func (cp *Checkpoint) ToASCII(w io.Writer) error {
 	if _, err := fmt.Fprintf(w, "%s\n", FormatCheckpointBody(cp.Origin, &cp.TreeHead)); err != nil {
 		return err
 	}
-	return WriteEd25519Signature(w, cp.Origin, cp.KeyId, &cp.Signature)
+	if err := WriteEd25519Signature(w, cp.Origin, cp.KeyId, &cp.Signature); err != nil {
+		return err
+	}
+	for _, cs := range cp.Cosignatures {
+		if err := cs.ToASCII(w); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // The keyName identifies the signature line of interest. If keyName
@@ -183,18 +212,18 @@ func (cp *Checkpoint) VerifyCosignature(publicKey *crypto.Ed25519PublicKey, cosi
 // Returns a verified cosignature identified by public key. The key
 // name on the signature line is ignored, except that it is used to
 // construct the key id.
-func (cp *Checkpoint) VerifyCosignatureByKey(signatures []CosignatureLine, publicKey *crypto.Ed25519PublicKey) (Cosignature, error) {
+func (cp *Checkpoint) VerifyCosignatureByKey(signatures []CosignatureLine, publicKey *crypto.Ed25519PublicKey) (CosignatureLine, error) {
 	for _, signature := range signatures {
 		if keyId := NewWitnessKeyId(signature.KeyName, publicKey); signature.KeyId != keyId {
 			continue
 		}
 		if !cp.VerifyCosignature(publicKey, &signature.Cosignature) {
-			return Cosignature{}, fmt.Errorf("cosignature not valid")
+			return CosignatureLine{}, fmt.Errorf("cosignature not valid")
 		}
 
-		return signature.Cosignature, nil
+		return signature, nil
 	}
-	return Cosignature{}, fmt.Errorf("no cosignature for given key")
+	return CosignatureLine{}, fmt.Errorf("no cosignature for given key")
 }
 
 func signEd25519(signer crypto.Signer, msg []byte) (crypto.Ed25519Signature, error) {

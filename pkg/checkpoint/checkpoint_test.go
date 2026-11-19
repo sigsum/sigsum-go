@@ -62,7 +62,7 @@ func TestCheckpointFromASCII(t *testing.T) {
 	if err := cp.FromASCII(bytes.NewBufferString(testCheckpointASCII)); err != nil {
 		t.Fatal(err)
 	}
-	if cp != testCheckpoint {
+	if !cp.Equal(&testCheckpoint) {
 		t.Errorf("FromASCII failed, got:\n%v,\nwanted:\n%v", cp, testCheckpoint)
 	}
 }
