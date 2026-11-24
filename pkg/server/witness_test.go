@@ -33,18 +33,16 @@ func TestAddCheckpoint(t *testing.T) {
 		Proof:   types.ConsistencyProof{Path: []crypto.Hash{crypto.Hash{10, 11, 12}}},
 		Checkpoint: checkpoint.Checkpoint{
 			Origin: "example.org/log",
-			SignedTreeHead: types.SignedTreeHead{
-				TreeHead: merkle.TreeHead{
-					Size:     5,
-					RootHash: crypto.Hash{4, 5, 6}},
-				Signature: crypto.Ed25519Signature{7, 8, 9},
-			},
+			TreeHead: merkle.TreeHead{
+				Size:     5,
+				RootHash: crypto.Hash{4, 5, 6}},
+			Signature: crypto.Ed25519Signature{7, 8, 9},
 		},
 	}
 	csl := checkpoint.CosignatureLine{
 		KeyName: "example.org/witness",
 		KeyId:   checkpoint.KeyId{0, 1, 2, 3},
-		Cosignature: types.Cosignature{
+		Cosignature: checkpoint.Cosignature{
 			Timestamp: 11111,
 			Signature: crypto.Ed25519Signature{16, 17, 18},
 		},

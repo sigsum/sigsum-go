@@ -80,9 +80,10 @@ func main() {
 	}
 
 	if err := (&checkpoint.Checkpoint{
-		SignedTreeHead: sth,
-		Origin:         origin,
-		KeyId:          checkpoint.NewLogKeyId(origin, publicEd25519),
+		TreeHead:  sth.TreeHead,
+		Signature: sth.Signature,
+		Origin:    origin,
+		KeyId:     checkpoint.NewLogKeyId(origin, publicEd25519),
 	}).ToASCII(os.Stdout); err != nil {
 		log.Fatal(err)
 	}

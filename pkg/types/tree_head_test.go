@@ -11,6 +11,8 @@ import (
 
 	"github.com/golang/mock/gomock"
 
+	"sigsum.org/sigsum-go/v2/pkg/ascii"
+	"sigsum.org/sigsum-go/v2/pkg/checkpoint"
 	"sigsum.org/sigsum-go/v2/pkg/crypto"
 	"sigsum.org/sigsum-go/v2/pkg/key"
 	"sigsum.org/sigsum-go/v2/pkg/merkle"
@@ -20,26 +22,6 @@ import (
 const (
 	testCosignTimestamp uint64 = 72623859790382856
 )
-
-func TestFormatCheckpointBody(t *testing.T) {
-	desc := "valid"
-	pub := crypto.Ed25519PublicKey{}
-	th := validTreeHead(t)
-	if got, want := FormatCheckpointBody(SigsumCheckpointOrigin(&pub), &th),
-		validTreeHeadCheckpoint(t); got != want {
-		t.Errorf("got tree head checkpoint\n\t%q\nbut wanted\n\t%q\nin test %q\n", got, want, desc)
-	}
-}
-
-func TestToCosignedData(t *testing.T) {
-	desc := "valid"
-	origin := "sigsum.org/v1/tree/66687aadf862bd776c8fc18b8e9f8e20089714856ee233b3902a591d0d5f2925"
-	th := validTreeHead(t)
-	if got, want := toCosignedData(origin, &th, testCosignTimestamp),
-		validTreeHeadCosignedData(t); got != want {
-		t.Errorf("got tree head checkpoint\n\t%q\nbut wanted\n\t%q\nin test %q\n", got, want, desc)
-	}
-}
 
 func TestSignTreeHead(t *testing.T) {
 	for _, table := range []struct {
@@ -168,29 +150,16 @@ func TestSignedTreeHeadVerify(t *testing.T) {
 	}
 }
 
-func TestCosignatureToASCII(t *testing.T) {
-	desc := "valid"
-	buf := bytes.Buffer{}
-	cs := validCosignature(t)
-	kh := validKeyHash(t)
-	if err := cs.ToASCII(&buf, &kh); err != nil {
-		t.Fatalf("got error true but wanted false in test %q: %v", desc, err)
-	}
-	if got, want := buf.String(), validCosignatureASCII(t); got != want {
-		t.Errorf("got cosignature request\n\t%v\nbut wanted\n\t%v\nin test %q\n", got, want, desc)
-	}
-}
-
-func TestCosignatureFromASCII(t *testing.T) {
+func TestParseCosignature(t *testing.T) {
 	for _, table := range []struct {
 		desc       string
 		serialized io.Reader
 		wantErr    bool
-		want       Cosignature
+		want       checkpoint.Cosignature
 	}{
 		{
 			desc:       "invalid: not a cosignature request (unexpected key-value pair)",
-			serialized: bytes.NewBufferString(validCosignatureASCII(t) + "key=4"),
+			serialized: bytes.NewBufferString("key=4\n" + validCosignatureASCII(t)),
 			wantErr:    true,
 		},
 		{
@@ -199,15 +168,15 @@ func TestCosignatureFromASCII(t *testing.T) {
 			want:       validCosignature(t),
 		},
 	} {
-		var req Cosignature
-		keyHash, err := req.FromASCII(table.serialized)
+		p := ascii.NewParser(table.serialized)
+		keyHash, cs, err := ParseCosignature(&p)
 		if got, want := err != nil, table.wantErr; got != want {
 			t.Errorf("got error %v but wanted %v in test %q: %v", got, want, table.desc, err)
 		}
 		if err != nil {
 			continue
 		}
-		if got, want := req, table.want; got != want {
+		if got, want := cs, table.want; got != want {
 			t.Errorf("got cosignature request\n\t%v\nbut wanted\n\t%v\nin test %q\n", got, want, table.desc)
 		}
 		if got, want := keyHash, validKeyHash(t); got != want {
@@ -221,7 +190,7 @@ func TestCosignAndVerify(t *testing.T) {
 	pub, signer := newKeyPair(t)
 	origin := "example.org/log"
 
-	cosignature, err := CosignTreeHead(signer, origin, &th, testCosignTimestamp)
+	cosignature, err := checkpoint.Cosign(signer, origin, &th, testCosignTimestamp)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -235,21 +204,21 @@ func TestCosignAndVerify(t *testing.T) {
 	}
 
 	// Test mutation of signed items.
-	for _, f := range [](func() (string, merkle.TreeHead, Cosignature, string)){
-		func() (string, merkle.TreeHead, Cosignature, string) {
+	for _, f := range [](func() (string, merkle.TreeHead, checkpoint.Cosignature, string)){
+		func() (string, merkle.TreeHead, checkpoint.Cosignature, string) {
 			mTh := th
 			mTh.Size++
 			return "bad size", mTh, cosignature, origin
 		},
-		func() (string, merkle.TreeHead, Cosignature, string) {
+		func() (string, merkle.TreeHead, checkpoint.Cosignature, string) {
 			mCs := cosignature
 			mCs.Timestamp++
 			return "bad timestamp", th, mCs, origin
 		},
-		func() (string, merkle.TreeHead, Cosignature, string) {
+		func() (string, merkle.TreeHead, checkpoint.Cosignature, string) {
 			return "bad log origin", th, cosignature, origin[1:]
 		},
-		func() (string, merkle.TreeHead, Cosignature, string) {
+		func() (string, merkle.TreeHead, checkpoint.Cosignature, string) {
 			return "", th, cosignature, origin
 		},
 	} {
@@ -325,24 +294,6 @@ func validTreeHead(t *testing.T) merkle.TreeHead {
 	}
 }
 
-func validTreeHeadCheckpoint(t *testing.T) string {
-	return `
-sigsum.org/v1/tree/66687aadf862bd776c8fc18b8e9f8e20089714856ee233b3902a591d0d5f2925
-257
-AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=
-`[1:]
-}
-
-func validTreeHeadCosignedData(t *testing.T) string {
-	return `
-cosignature/v1
-time 72623859790382856
-sigsum.org/v1/tree/66687aadf862bd776c8fc18b8e9f8e20089714856ee233b3902a591d0d5f2925
-257
-AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=
-`[1:]
-}
-
 func validSignedTreeHead(t *testing.T) SignedTreeHead {
 	t.Helper()
 	return SignedTreeHead{
@@ -363,9 +314,9 @@ func validSignedTreeHeadASCII(t *testing.T) string {
 	)
 }
 
-func validCosignature(t *testing.T) Cosignature {
+func validCosignature(t *testing.T) checkpoint.Cosignature {
 	t.Helper()
-	return Cosignature{
+	return checkpoint.Cosignature{
 		Signature: newSigBufferInc(t),
 		Timestamp: 1,
 	}
@@ -392,9 +343,9 @@ func validCosignedTreeHead(t *testing.T) CosignedTreeHead {
 			},
 			Signature: newSigBufferInc(t),
 		},
-		Cosignatures: map[crypto.Hash]Cosignature{
-			crypto.Hash{}: Cosignature{},
-			newHashBufferInc(t): Cosignature{
+		Cosignatures: map[crypto.Hash]checkpoint.Cosignature{
+			crypto.Hash{}: checkpoint.Cosignature{},
+			newHashBufferInc(t): checkpoint.Cosignature{
 				Timestamp: 1,
 				Signature: newSigBufferInc(t),
 			},

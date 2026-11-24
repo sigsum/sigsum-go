@@ -133,3 +133,14 @@ func LeavesFromASCII(r io.Reader, maxCount uint64) ([]Leaf, error) {
 		leaves = append(leaves, leaf)
 	}
 }
+
+func signEd25519(signer crypto.Signer, msg []byte) (crypto.Ed25519Signature, error) {
+	sig, err := signer.Sign(msg)
+	if err != nil {
+		return crypto.Ed25519Signature{}, err
+	}
+	if len(sig) != crypto.Ed25519SignatureSize {
+		return crypto.Ed25519Signature{}, fmt.Errorf("unexpected signature size %d: ", len(sig))
+	}
+	return crypto.Ed25519Signature(sig), nil
+}

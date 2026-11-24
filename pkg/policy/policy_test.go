@@ -3,6 +3,7 @@ package policy
 import (
 	"testing"
 
+	"sigsum.org/sigsum-go/v2/pkg/checkpoint"
 	"sigsum.org/sigsum-go/v2/pkg/crypto"
 	"sigsum.org/sigsum-go/v2/pkg/merkle"
 	"sigsum.org/sigsum-go/v2/pkg/types"
@@ -52,7 +53,7 @@ type testData struct {
 	logHash       crypto.Hash
 	witnessKeys   []crypto.Ed25519PublicKey
 	witnessHashes []crypto.Hash
-	cosignatures  []types.Cosignature
+	cosignatures  []checkpoint.Cosignature
 }
 
 func newTestData(t *testing.T, count int) testData {
@@ -80,7 +81,7 @@ func newTestData(t *testing.T, count int) testData {
 		if err != nil {
 			t.Fatal(err)
 		}
-		cosignature, err := types.CosignTreeHead(s, origin, &th, 0)
+		cosignature, err := checkpoint.Cosign(s, origin, &th, 0)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -116,7 +117,7 @@ func TestWitnessPolicy(t *testing.T) {
 		{"all cosignatures, one invalid", []int{0, 1, 2, 3, 4}, 2, true},
 		{"three cosignatures, but one invalid", []int{0, 2, 3, 4}, 2, false},
 	} {
-		present := make(map[crypto.Hash]types.Cosignature)
+		present := make(map[crypto.Hash]checkpoint.Cosignature)
 		for _, i := range s.w {
 			cs := td.cosignatures[i]
 			if i == s.invalidate {
@@ -173,7 +174,7 @@ func TestOneOfNWitnessPolicy(t *testing.T) {
 	// There are a total of 64 cases, with the failing no-witness
 	// case (corresponding to i == 0) handled above.
 	for i := 1; i < 64; i++ {
-		present := make(map[crypto.Hash]types.Cosignature)
+		present := make(map[crypto.Hash]checkpoint.Cosignature)
 		for j := 0; j < 6; j++ {
 			if (i & (1 << j)) > 0 {
 				present[td.witnessHashes[j]] = td.cosignatures[j]
@@ -210,7 +211,7 @@ func TestTwoOfNWitnessPolicy(t *testing.T) {
 	// Exhaustive test, representing witness j using bit j of i.
 	// There are a total of 64 cases.
 	for i := 0; i < 64; i++ {
-		present := make(map[crypto.Hash]types.Cosignature)
+		present := make(map[crypto.Hash]checkpoint.Cosignature)
 		for j := 0; j < 6; j++ {
 			if (i & (1 << j)) > 0 {
 				present[td.witnessHashes[j]] = td.cosignatures[j]

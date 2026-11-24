@@ -28,12 +28,13 @@
 package checkpoint
 
 import (
+	"encoding/base64"
 	"fmt"
 	"io"
 
 	"sigsum.org/sigsum-go/v2/pkg/ascii"
 	"sigsum.org/sigsum-go/v2/pkg/crypto"
-	"sigsum.org/sigsum-go/v2/pkg/types"
+	"sigsum.org/sigsum-go/v2/pkg/merkle"
 )
 
 const (
@@ -44,17 +45,35 @@ const (
 	ContentTypeTlogSize = "text/x.tlog.size"
 )
 
-// Represents only the log's own signature on the checkpoint, i.e., a
-// signature line where the key name equals the checkpoint origin.
 type Checkpoint struct {
-	types.SignedTreeHead
+	merkle.TreeHead
 	Origin string // Checkpoint origin
-	KeyId  KeyId  // The key id associated with SignedTreeHead.Signature
+	// Represents the log's own signature on the checkpoint, i.e.,
+	// a signature line where the key name equals the checkpoint
+	// origin.
+	Signature crypto.Ed25519Signature
+	KeyId     KeyId // The key id associated with Signature
 
 }
 
+// Produces the checkpoint body, i.e., the data to be signed when
+// represented as a "signed note".
+func FormatCheckpointBody(origin string, th *merkle.TreeHead) string {
+	return fmt.Sprintf("%s\n%d\n%s\n",
+		origin, th.Size,
+		base64.StdEncoding.EncodeToString(th.RootHash[:]))
+}
+
+func SignTreeHead(signer crypto.Signer, origin string, th *merkle.TreeHead) (crypto.Ed25519Signature, error) {
+	return signEd25519(signer, []byte(FormatCheckpointBody(origin, th)))
+}
+
+func VerifyTreeHead(key *crypto.Ed25519PublicKey, origin string, th *merkle.TreeHead, signature crypto.Signature) bool {
+	return key.Verify([]byte(FormatCheckpointBody(origin, th)), signature)
+}
+
 func (cp *Checkpoint) ToASCII(w io.Writer) error {
-	if _, err := fmt.Fprintf(w, "%s\n", types.FormatCheckpointBody(cp.Origin, &cp.TreeHead)); err != nil {
+	if _, err := fmt.Fprintf(w, "%s\n", FormatCheckpointBody(cp.Origin, &cp.TreeHead)); err != nil {
 		return err
 	}
 	return WriteEd25519Signature(w, cp.Origin, cp.KeyId, &cp.Signature)
@@ -147,33 +166,44 @@ func (cp *Checkpoint) Verify(publicKey *crypto.Ed25519PublicKey) error {
 	if cp.KeyId != NewLogKeyId(cp.Origin, publicKey) {
 		return fmt.Errorf("unexpected checkpoint key id")
 	}
-	if !publicKey.Verify([]byte(types.FormatCheckpointBody(cp.Origin, &cp.TreeHead)), cp.Signature[:]) {
+	if !VerifyTreeHead(publicKey, cp.Origin, &cp.TreeHead, cp.Signature[:]) {
 		return fmt.Errorf("invalid checkpoint signature")
 	}
 	return nil
 }
 
-func (cp *Checkpoint) Cosign(signer crypto.Signer, timestamp uint64) (types.Cosignature, error) {
-	return types.CosignTreeHead(signer, cp.Origin, &cp.TreeHead, timestamp)
+func (cp *Checkpoint) Cosign(signer crypto.Signer, timestamp uint64) (Cosignature, error) {
+	return Cosign(signer, cp.Origin, &cp.TreeHead, timestamp)
 }
 
-func (cp *Checkpoint) VerifyCosignature(publicKey *crypto.Ed25519PublicKey, cosignature *types.Cosignature) bool {
-	return cosignature.Verify(publicKey, cp.Origin, &cp.SignedTreeHead.TreeHead)
+func (cp *Checkpoint) VerifyCosignature(publicKey *crypto.Ed25519PublicKey, cosignature *Cosignature) bool {
+	return cosignature.Verify(publicKey, cp.Origin, &cp.TreeHead)
 }
 
 // Returns a verified cosignature identified by public key. The key
 // name on the signature line is ignored, except that it is used to
 // construct the key id.
-func (cp *Checkpoint) VerifyCosignatureByKey(signatures []CosignatureLine, publicKey *crypto.Ed25519PublicKey) (types.Cosignature, error) {
+func (cp *Checkpoint) VerifyCosignatureByKey(signatures []CosignatureLine, publicKey *crypto.Ed25519PublicKey) (Cosignature, error) {
 	for _, signature := range signatures {
 		if keyId := NewWitnessKeyId(signature.KeyName, publicKey); signature.KeyId != keyId {
 			continue
 		}
 		if !cp.VerifyCosignature(publicKey, &signature.Cosignature) {
-			return types.Cosignature{}, fmt.Errorf("cosignature not valid")
+			return Cosignature{}, fmt.Errorf("cosignature not valid")
 		}
 
 		return signature.Cosignature, nil
 	}
-	return types.Cosignature{}, fmt.Errorf("no cosignature for given key")
+	return Cosignature{}, fmt.Errorf("no cosignature for given key")
+}
+
+func signEd25519(signer crypto.Signer, msg []byte) (crypto.Ed25519Signature, error) {
+	sig, err := signer.Sign(msg)
+	if err != nil {
+		return crypto.Ed25519Signature{}, err
+	}
+	if len(sig) != crypto.Ed25519SignatureSize {
+		return crypto.Ed25519Signature{}, fmt.Errorf("unexpected signature size %d: ", len(sig))
+	}
+	return crypto.Ed25519Signature(sig), nil
 }
