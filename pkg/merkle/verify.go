@@ -148,10 +148,10 @@ func VerifyInclusion(leaf *crypto.Hash, index uint64, th *TreeHead, path []crypt
 
 // Returns the compact range of a leaf interval ending at 2^k, in
 // reverse order, rightmost tree first.
-func makeLeftRange(leaves []crypto.Hash) compactRange {
-	cr := compactRange{}
-	for i := 0; i < len(leaves); i++ {
-		cr = cr.extend(uint64(i), leaves[len(leaves)-1-i],
+func makeLeftRange(leaves []crypto.Hash) CompactRange {
+	cr := CompactRange{}
+	for i, h := range slices.Backward(leaves) {
+		cr = cr.appendDestructively(uint64(len(leaves))-uint64(i), &h,
 			func(left, right *crypto.Hash) crypto.Hash {
 				return HashInteriorNode(right, left)
 			})
@@ -227,7 +227,7 @@ func VerifyInclusionBatch(leaves []crypto.Hash, fn uint64, th *TreeHead, startPa
 
 	// Construct the right part of the compact range of the
 	// intermediate leaves.
-	rightRange := newCompactRange(leaves[split-fn : len(leaves)-1])
+	rightRange := CompactRangeOf(leaves[split-fn : len(leaves)-1])
 
 	// Process right path; left siblings for the first k levels
 	// should match the compact range.
