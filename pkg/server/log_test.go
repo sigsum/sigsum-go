@@ -11,6 +11,7 @@ import (
 	"github.com/golang/mock/gomock"
 
 	"sigsum.org/sigsum-go/v2/pkg/api"
+	"sigsum.org/sigsum-go/v2/pkg/checkpoint"
 	"sigsum.org/sigsum-go/v2/pkg/crypto"
 	"sigsum.org/sigsum-go/v2/pkg/merkle"
 	"sigsum.org/sigsum-go/v2/pkg/mocks/mockapi"
@@ -28,8 +29,8 @@ func TestGetTreeHead(t *testing.T) {
 			},
 			Signature: crypto.Ed25519Signature{2},
 		},
-		Cosignatures: map[crypto.Hash]types.Cosignature{
-			crypto.Hash{3}: types.Cosignature{
+		Cosignatures: map[crypto.Hash]checkpoint.Cosignature{
+			crypto.Hash{3}: checkpoint.Cosignature{
 				Timestamp: 17,
 				Signature: crypto.Ed25519Signature{4},
 			},

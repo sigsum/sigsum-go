@@ -8,7 +8,6 @@ import (
 
 	"sigsum.org/sigsum-go/v2/pkg/crypto"
 	"sigsum.org/sigsum-go/v2/pkg/merkle"
-	"sigsum.org/sigsum-go/v2/pkg/types"
 )
 
 var testOrigin = "example.org/log"
@@ -18,14 +17,11 @@ var testTreeHead = merkle.TreeHead{
 	RootHash: crypto.Hash{28, 14, 71}, // Base64 "HA5H"
 }
 
-var testSignedTreeHead = types.SignedTreeHead{
+var testCheckpoint = Checkpoint{
 	TreeHead:  testTreeHead,
 	Signature: crypto.Ed25519Signature{65, 5}, // Base64 "...EEF"
-}
-var testCheckpoint = Checkpoint{
-	Origin:         testOrigin,
-	SignedTreeHead: testSignedTreeHead,
-	KeyId:          [4]byte{12, 64, 3, 4}, // Base64 "DEADB..."
+	Origin:    testOrigin,
+	KeyId:     [4]byte{12, 64, 3, 4}, // Base64 "DEADB..."
 }
 
 var testCheckpointASCII = `example.org/log
@@ -41,6 +37,15 @@ HA5HAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
 
 — sigsum.org/v1/tree/e796172b92befd62d9dc67e41c2f5bc9d3100a3023b20b1ca40288dd1c679e69 gJ2ho0n8F8olcerUF1FFdv235A/5as/coWrpLrtE7ovMeP5whgwouYExowG/lTznxu6OUGjjt5yJQ6bXtTcf718MqAQ=
 `
+
+func TestFormatCheckpointBody(t *testing.T) {
+	desc := "valid"
+	th := validTreeHead(t)
+	if got, want := FormatCheckpointBody("sigsum.org/v1/tree/66687aadf862bd776c8fc18b8e9f8e20089714856ee233b3902a591d0d5f2925", &th),
+		validTreeHeadCheckpoint(t); got != want {
+		t.Errorf("got tree head checkpoint\n\t%q\nbut wanted\n\t%q\nin test %q\n", got, want, desc)
+	}
+}
 
 func TestCheckpointToASCII(t *testing.T) {
 	buf := bytes.Buffer{}
@@ -65,13 +70,14 @@ func TestCheckpointFromASCII(t *testing.T) {
 func TestCheckpointSigned(t *testing.T) {
 	signer := crypto.NewEd25519Signer(&crypto.Ed25519PrivateKey{17})
 	pub := signer.Ed25519Public()
-	origin := fmt.Sprintf("%s%x", types.CheckpointNamePrefix, pub.Hash())
+	origin := fmt.Sprintf("sigsum.org/v1/tree/%x", pub.Hash())
 	cp := Checkpoint{
-		Origin: origin,
-		KeyId:  NewLogKeyId(origin, &pub),
+		TreeHead: testTreeHead,
+		Origin:   origin,
+		KeyId:    NewLogKeyId(origin, &pub),
 	}
 	var err error
-	cp.SignedTreeHead, err = types.SignTreeHead(signer, &testTreeHead)
+	cp.Signature, err = SignTreeHead(signer, cp.Origin, &cp.TreeHead)
 
 	if err != nil {
 		t.Fatal(err)
@@ -273,7 +279,7 @@ mXfgRcJ0bG0j3CPdKwgGWtUzBUbX67saZGRmFuJGGsM=
 		t.Errorf("unexpected keyId: got %x, want: %x", got, want)
 	}
 
-	checkpointASCII := types.FormatCheckpointBody(cp.Origin, &cp.TreeHead)
+	checkpointASCII := FormatCheckpointBody(cp.Origin, &cp.TreeHead)
 	if got, want := checkpointASCII, dbCheckpointBody; got != want {
 		t.Errorf("formatting roundtrip failed: got:\n%q\nwant:\n%q", got, want)
 	}
@@ -321,4 +327,29 @@ WzAET+yQ/1/BxProuQWjLgqq3EBTZx0MvlxwaXq4Bpc=
 	if err := cp.Verify(&nv.PublicKey); err == nil {
 		t.Errorf("signature on modified checkpoint was accepted")
 	}
+}
+
+func validTreeHead(t *testing.T) merkle.TreeHead {
+	return merkle.TreeHead{
+		Size:     257,
+		RootHash: newHashBufferInc(t),
+	}
+}
+
+func validTreeHeadCheckpoint(t *testing.T) string {
+	return `
+sigsum.org/v1/tree/66687aadf862bd776c8fc18b8e9f8e20089714856ee233b3902a591d0d5f2925
+257
+AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=
+`[1:]
+}
+
+func newHashBufferInc(t *testing.T) crypto.Hash {
+	t.Helper()
+
+	var buf crypto.Hash
+	for i := 0; i < len(buf); i++ {
+		buf[i] = byte(i)
+	}
+	return buf
 }

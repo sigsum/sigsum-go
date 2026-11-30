@@ -17,15 +17,13 @@ var testAddCheckpoint = AddCheckpoint{
 		crypto.Hash{0, 0, 0, 28, 14, 71}, // Base64 "AAAAHA5H..."
 	}},
 	Checkpoint: checkpoint.Checkpoint{
-		SignedTreeHead: types.SignedTreeHead{
-			TreeHead: merkle.TreeHead{
-				Size:     5,
-				RootHash: crypto.Hash{28, 14, 71}, // Base64 "HA5H...",
-			},
-			Signature: crypto.Ed25519Signature{65, 5}, // Base64 "...EEF..."
+		TreeHead: merkle.TreeHead{
+			Size:     5,
+			RootHash: crypto.Hash{28, 14, 71}, // Base64 "HA5H...",
 		},
-		Origin: "example.org/log",
-		KeyId:  [4]byte{12, 64, 3, 4}, // Base64 "DEADB..."
+		Signature: crypto.Ed25519Signature{65, 5}, // Base64 "...EEF..."
+		Origin:    "example.org/log",
+		KeyId:     [4]byte{12, 64, 3, 4}, // Base64 "DEADB..."
 	},
 }
 

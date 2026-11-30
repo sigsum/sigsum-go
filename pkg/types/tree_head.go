@@ -1,17 +1,16 @@
 package types
 
 import (
-	"encoding/base64"
 	"fmt"
 	"io"
 
 	"sigsum.org/sigsum-go/v2/pkg/ascii"
+	"sigsum.org/sigsum-go/v2/pkg/checkpoint"
 	"sigsum.org/sigsum-go/v2/pkg/crypto"
 	"sigsum.org/sigsum-go/v2/pkg/merkle"
 )
 
 const (
-	CosignatureNamespace = "cosignature/v1"
 	CheckpointNamePrefix = "sigsum.org/v1/tree/"
 )
 
@@ -20,42 +19,18 @@ type SignedTreeHead struct {
 	Signature crypto.Ed25519Signature
 }
 
-type Cosignature struct {
-	Timestamp uint64
-	Signature crypto.Ed25519Signature
-}
-
 type CosignedTreeHead struct {
 	SignedTreeHead
-	Cosignatures map[crypto.Hash]Cosignature
-}
-
-// Produces the checkpoint body, i.e., the data to be signed when
-// represented as a "signed note".
-func FormatCheckpointBody(origin string, th *merkle.TreeHead) string {
-	return fmt.Sprintf("%s\n%d\n%s\n",
-		origin, th.Size,
-		base64.StdEncoding.EncodeToString(th.RootHash[:]))
+	Cosignatures map[crypto.Hash]checkpoint.Cosignature
 }
 
 func SigsumCheckpointOrigin(publicKey crypto.PublicKey) string {
 	return fmt.Sprintf("%s%x", CheckpointNamePrefix, publicKey.Hash())
 }
 
-func signEd25519(signer crypto.Signer, msg []byte) (crypto.Ed25519Signature, error) {
-	sig, err := signer.Sign(msg)
-	if err != nil {
-		return crypto.Ed25519Signature{}, err
-	}
-	if len(sig) != crypto.Ed25519SignatureSize {
-		return crypto.Ed25519Signature{}, fmt.Errorf("unexpected signature size %d: ", len(sig))
-	}
-	return crypto.Ed25519Signature(sig), nil
-}
-
 func SignTreeHead(signer crypto.Signer, th *merkle.TreeHead) (SignedTreeHead, error) {
 	pub := signer.Public()
-	sig, err := signEd25519(signer, []byte(FormatCheckpointBody(SigsumCheckpointOrigin(pub), th)))
+	sig, err := checkpoint.SignTreeHead(signer, SigsumCheckpointOrigin(pub), th)
 	if err != nil {
 		return SignedTreeHead{}, fmt.Errorf("failed signing tree head: %w", err)
 	}
@@ -63,23 +38,6 @@ func SignTreeHead(signer crypto.Signer, th *merkle.TreeHead) (SignedTreeHead, er
 	return SignedTreeHead{
 		TreeHead:  *th,
 		Signature: sig,
-	}, nil
-}
-
-func toCosignedData(origin string, th *merkle.TreeHead, timestamp uint64) string {
-	return fmt.Sprintf("%s\ntime %d\n%s",
-		CosignatureNamespace, timestamp,
-		FormatCheckpointBody(origin, th))
-}
-
-func CosignTreeHead(signer crypto.Signer, origin string, th *merkle.TreeHead, timestamp uint64) (Cosignature, error) {
-	signature, err := signEd25519(signer, []byte(toCosignedData(origin, th, timestamp)))
-	if err != nil {
-		return Cosignature{}, fmt.Errorf("failed co-signing tree head: %w", err)
-	}
-	return Cosignature{
-		Timestamp: timestamp,
-		Signature: signature,
 	}, nil
 }
 
@@ -119,44 +77,7 @@ func (sth *SignedTreeHead) FromASCII(r io.Reader) error {
 }
 
 func (sth *SignedTreeHead) Verify(key *crypto.Ed25519PublicKey) bool {
-	return key.Verify([]byte(FormatCheckpointBody(SigsumCheckpointOrigin(key), &sth.TreeHead)), sth.Signature[:])
-}
-
-func (cs *Cosignature) Verify(key *crypto.Ed25519PublicKey, origin string, th *merkle.TreeHead) bool {
-	return key.Verify([]byte(toCosignedData(origin, th, cs.Timestamp)), cs.Signature[:])
-}
-
-func (cs *Cosignature) ToASCII(w io.Writer, keyHash *crypto.Hash) error {
-	return ascii.WriteLine(w, "cosignature", keyHash[:], cs.Timestamp, cs.Signature[:])
-}
-
-func (cs *Cosignature) Parse(p *ascii.Parser) (crypto.Hash, error) {
-	v, err := p.GetValues("cosignature", 3)
-	if err != nil {
-		return crypto.Hash{}, err
-	}
-	keyHash, err := crypto.HashFromHex(v[0])
-	if err != nil {
-		return crypto.Hash{}, err
-	}
-	cs.Timestamp, err = ascii.IntFromDecimal(v[1])
-	if err != nil {
-		return crypto.Hash{}, err
-	}
-	cs.Signature, err = crypto.Ed25519SignatureFromHex(v[2])
-	if err != nil {
-		return crypto.Hash{}, err
-	}
-	return keyHash, nil
-}
-
-func (cs *Cosignature) FromASCII(r io.Reader) (crypto.Hash, error) {
-	p := ascii.NewParser(r)
-	keyHash, err := cs.Parse(&p)
-	if err != nil {
-		return crypto.Hash{}, err
-	}
-	return keyHash, p.GetEOF()
+	return checkpoint.VerifyTreeHead(key, SigsumCheckpointOrigin(key), &sth.TreeHead, sth.Signature[:])
 }
 
 func (cth *CosignedTreeHead) ToASCII(w io.Writer) error {
@@ -165,28 +86,47 @@ func (cth *CosignedTreeHead) ToASCII(w io.Writer) error {
 	}
 	// Note that this produces the cosignature lines in a
 	// non-deterministic order.
-	for key, cs := range cth.Cosignatures {
-		if err := cs.ToASCII(w, &key); err != nil {
+	for keyHash, cs := range cth.Cosignatures {
+		if err := ascii.WriteLine(w, "cosignature", keyHash[:], cs.Timestamp, cs.Signature[:]); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
+func ParseCosignature(p *ascii.Parser) (crypto.Hash, checkpoint.Cosignature, error) {
+	v, err := p.GetValues("cosignature", 3)
+	if err != nil {
+		return crypto.Hash{}, checkpoint.Cosignature{}, err
+	}
+	keyHash, err := crypto.HashFromHex(v[0])
+	if err != nil {
+		return crypto.Hash{}, checkpoint.Cosignature{}, err
+	}
+	timestamp, err := ascii.IntFromDecimal(v[1])
+	if err != nil {
+		return crypto.Hash{}, checkpoint.Cosignature{}, err
+	}
+	signature, err := crypto.Ed25519SignatureFromHex(v[2])
+	if err != nil {
+		return crypto.Hash{}, checkpoint.Cosignature{}, err
+	}
+	return keyHash, checkpoint.Cosignature{Timestamp: timestamp, Signature: signature}, nil
+}
+
 // Second return value is true if list was terminated by an empty
 // line, false if terminated by EOF.
-func ParseCosignatures(p *ascii.Parser) (map[crypto.Hash]Cosignature, bool, error) {
-	cosignatures := make(map[crypto.Hash]Cosignature)
+func ParseCosignatures(p *ascii.Parser) (map[crypto.Hash]checkpoint.Cosignature, bool, error) {
+	cosignatures := make(map[crypto.Hash]checkpoint.Cosignature)
 	for {
-		var cs Cosignature
-		keyHash, err := cs.Parse(p)
-		if err == io.EOF {
-			return cosignatures, false, nil
-		}
-		if err == ascii.ErrEmptyLine {
-			return cosignatures, true, nil
-		}
+		keyHash, cs, err := ParseCosignature(p)
 		if err != nil {
+			if err == io.EOF {
+				return cosignatures, false, nil
+			}
+			if err == ascii.ErrEmptyLine {
+				return cosignatures, true, nil
+			}
 			return nil, false, err
 		}
 		if _, ok := cosignatures[keyHash]; ok {

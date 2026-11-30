@@ -164,8 +164,11 @@ func (w *witness) AddCheckpoint(_ context.Context, req requests.AddCheckpoint) (
 	if err := req.Checkpoint.Verify(&w.logPub); err != nil {
 		return nil, api.ErrForbidden.WithError(err)
 	}
-	cs, err := w.state.Update(&req.Checkpoint.SignedTreeHead, req.OldSize, &req.Proof, &w.keyHash,
-		func() (types.Cosignature, error) {
+	cs, err := w.state.Update(&types.SignedTreeHead{
+		TreeHead:  req.Checkpoint.TreeHead,
+		Signature: req.Checkpoint.Signature,
+	}, req.OldSize, &req.Proof, &w.keyHash,
+		func() (checkpoint.Cosignature, error) {
 			return req.Checkpoint.Cosign(w.signer, uint64(time.Now().Unix()))
 		})
 
@@ -240,29 +243,29 @@ func (s *state) Store(cth *types.CosignedTreeHead) error {
 
 // On success, returns stored cosignature. On failure, returns HTTP status code and error.
 func (s *state) Update(sth *types.SignedTreeHead, oldSize uint64, proof *types.ConsistencyProof, keyHash *crypto.Hash,
-	cosign func() (types.Cosignature, error)) (types.Cosignature, error) {
+	cosign func() (checkpoint.Cosignature, error)) (checkpoint.Cosignature, error) {
 
 	s.m.Lock()
 	defer s.m.Unlock()
 
 	if s.th.Size != oldSize {
-		return types.Cosignature{}, api.ErrConflict.WithOldSize(s.th.Size)
+		return checkpoint.Cosignature{}, api.ErrConflict.WithOldSize(s.th.Size)
 	}
 
 	if err := proof.Verify(&s.th, &sth.TreeHead); err != nil {
-		return types.Cosignature{}, api.ErrUnprocessableEntity
+		return checkpoint.Cosignature{}, api.ErrUnprocessableEntity
 	}
 
 	cs, err := cosign()
 	if err != nil {
-		return types.Cosignature{}, err
+		return checkpoint.Cosignature{}, err
 	}
 	cth := types.CosignedTreeHead{
 		SignedTreeHead: *sth,
-		Cosignatures:   map[crypto.Hash]types.Cosignature{*keyHash: cs},
+		Cosignatures:   map[crypto.Hash]checkpoint.Cosignature{*keyHash: cs},
 	}
 	if err := s.Store(&cth); err != nil {
-		return types.Cosignature{}, err
+		return checkpoint.Cosignature{}, err
 	}
 	s.th = sth.TreeHead
 

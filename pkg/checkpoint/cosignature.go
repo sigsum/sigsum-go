@@ -3,18 +3,40 @@ package checkpoint
 import (
 	"bytes"
 	"encoding/binary"
+	"fmt"
 	"io"
 
 	"sigsum.org/sigsum-go/v2/pkg/ascii"
 	"sigsum.org/sigsum-go/v2/pkg/crypto"
-	"sigsum.org/sigsum-go/v2/pkg/types"
+	"sigsum.org/sigsum-go/v2/pkg/merkle"
 )
+
+const (
+	CosignatureNamespace = "cosignature/v1"
+)
+
+type Cosignature struct {
+	Timestamp uint64
+	Signature crypto.Ed25519Signature
+}
+
+func Cosign(signer crypto.Signer, origin string, th *merkle.TreeHead, timestamp uint64) (Cosignature, error) {
+	sig, err := signEd25519(signer, []byte(toCosignedData(origin, th, timestamp)))
+	if err != nil {
+		return Cosignature{}, err
+	}
+	return Cosignature{Timestamp: timestamp, Signature: sig}, nil
+}
+
+func (cs *Cosignature) Verify(key crypto.PublicKey, origin string, th *merkle.TreeHead) bool {
+	return key.Verify([]byte(toCosignedData(origin, th, cs.Timestamp)), cs.Signature[:])
+}
 
 // Represents a checkpoint cosignature line.
 type CosignatureLine struct {
 	KeyName string
 	KeyId   KeyId
-	types.Cosignature
+	Cosignature
 }
 
 func (csl *CosignatureLine) ToASCII(w io.Writer) error {
@@ -46,10 +68,16 @@ func CosignatureLinesFromASCII(r io.Reader) ([]CosignatureLine, error) {
 		res = append(res, CosignatureLine{
 			KeyName: name,
 			KeyId:   keyId,
-			Cosignature: types.Cosignature{
+			Cosignature: Cosignature{
 				Timestamp: binary.BigEndian.Uint64(blob[:8]),
 				Signature: crypto.Ed25519Signature(blob[8:]),
 			},
 		})
 	}
+}
+
+func toCosignedData(origin string, th *merkle.TreeHead, timestamp uint64) string {
+	return fmt.Sprintf("%s\ntime %d\n%s",
+		CosignatureNamespace, timestamp,
+		FormatCheckpointBody(origin, th))
 }
