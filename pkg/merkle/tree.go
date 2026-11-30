@@ -13,14 +13,12 @@ import (
 type Tree struct {
 	leaves []crypto.Hash
 	// Maps leaf hash to index.
-	leafIndex map[crypto.Hash]int
-	// Compact range; hash of one power-of-two subtree per one-bit
-	// in current size.
-	cRange CompactRange
+	leafIndex map[crypto.Hash]uint64
+	cRange    CompactRange
 }
 
 func NewTree() Tree {
-	return Tree{leafIndex: make(map[crypto.Hash]int)}
+	return Tree{leafIndex: make(map[crypto.Hash]uint64)}
 }
 
 func (t *Tree) Size() uint64 {
@@ -32,10 +30,11 @@ func (t *Tree) AddLeafHash(leafHash *crypto.Hash) bool {
 	if _, ok := t.leafIndex[*leafHash]; ok {
 		return false
 	}
+	index := uint64(len(t.leaves))
 	h := *leafHash
-	t.leafIndex[h] = len(t.leaves)
+	t.leafIndex[h] = index
 	t.leaves = append(t.leaves, h)
-	t.cRange = t.cRange.appendDestructively(uint64(len(t.leaves)), &h, HashInteriorNode)
+	t.cRange = t.cRange.appendDestructively(index, t.leaves[index:])
 	return true
 }
 
