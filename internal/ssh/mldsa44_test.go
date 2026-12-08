@@ -1,0 +1,147 @@
+package ssh
+
+import (
+	"bytes"
+	"testing"
+
+	"sigsum.org/sigsum-go/v2/pkg/crypto"
+)
+
+func TestParseMLDSA44PublicKeyFile(t *testing.T) {
+	t.Parallel()
+	testPubFile := "ssh-mldsa-44 AAAADHNzaC1tbGRzYS00NAAABSCRyyL+jcvEC+1ckJJN/fNif77e5ApMQ7xNvcNSKEnBI5AE+nX1M6bT8zjHbHlwaftxmIFkg4ocKWj5BUmYF7ilVcSjDfNvSmFI+jZvDQoZoDTdj/hqaFfUIM4JMl4glDXz67G8K3G0LuV0MOJZY1LeoBd5TuGFo3wO3mcdQeOoes2G6dr2dP2dK+BuclxnCJofdLPQ9EkVxfDsDwWGXsdYgw2YSoSaL8wK5LwU8s6JzIN2QRabG2a086e6SdPxPUz6uw2dfROEiPqfPhjX7bYdS2pTNTIUvWNWBO67cUcsXg0ReLNGxUoAcC3NlAGTAcZYmVq0KiHbb3CKlZ17iMZZBRBul3p/7i2M+KThna9sictPsZflbE83jjhrCCBwm3wsFIY6mXTjNcttqIYZhuYJ5Z0b8rS4NMS0iEd1S73pxUXX8iWjm0yOKw1wpg4/SPql2qWjFFYwpthmQUG266gLeY0s9HT9nQV8ZzIwfSdgVg14jgmnxDCanJD0wJcn78hv9natOXkuxFd7Qrcj50AEoMCMoRQuTi8aQ1cSMLqDpWNR6GUWlsao0rJm58iXFtFl65jpt7eZciRih740vSr2WvRdktOK3K1qczrRjxplZtyafJFI+StD6NdftWL7ZBy2FScBOHPMtMEv9clG8YopWiQWZ0aPfpT1RXRHxiB2UyfbJcymRSsnZvqCNAyKJa2WfgG5I+m494PYLxd8Vuf0zub2dWGbZsYK0r6NLsHDaTwJ9nrbCYrkUscxTGwLQR4gV0crKkau9eCyaUZp13iPafrvIT4LSMbR05v2we9HQgaLesAF5qFAOXdLSGGo6GorFXDINga11F/YieLq3dQM98Y+g2WUW6OxOZUb8D3hzrHoiYw5TQI9gQdHr+171kMp5YjoafjueD4f7jDwDoyRxRq4JIwBQSGf9Y3lm5BzONucT89U/L6wllh+Nvm2CYFV96p16ed6yGs3ehXc9Gb0DjW6gRbmhK9CsRxo7ttnMg4LFpNFxFiljFFz15BhmRHv2H4S3Ajt8eWk5fQMbjpN+QzQY4af2YnK0e7bvtunxzDcc4x26OWEJkuxO6aYa+8pzbncggnLl2JaGVxCNfsKfUuBV4VILMJn4ZBVCf9qkMjlDOCKiDyDR8+Y8tSvLY+my9i6l8YZjo0WYG+Xy2Q2Ne7YIhSq2mcsSuzs7NwwYWEmGbH1FpRMYjmWX6T7ZRsgJKaeBjWZox3FEI0OQhZU8y/XC8Je8k5qA7o3t2F4HIclVo3lwqZdUGhUeKxsFFlgoWlWS9Slj1rN5siNzLaMRDlfpzuKMXDqjhmyLM4386kYzThgtF7fWH4/DeQih9zALuhCwEab1fCvAjr54hoCqo+lKcsuOcSbCPLKuob70e30l/O26vc11W0lrxKLAfrEHtYmtBSLhmOY51xEyb/GkhaU8lv+4bL/D+3QylLcYc45dqinXSdyTrpVCob4rst/hQe3OOZ5i03D52mgzUKSfcCJbUg09+He+5DHl8ebo2eSgVjSUJ2y6Le/J3qa27Cs54pB4mW1a+FqB3i6wnpAanytd4bkXbypLIXAwu/ygMhXBXZuo2N8hTCW2KlOmhZ9PVRpotR0SsXxoVSWPPvoBoXu81HeG5HRH6ISwrIc+3djFyDYyY2S4Qo5qzZ/CKnP1BMJ2igEnFHPYSUnlYXXlx67WSOgWvWI+/ZNdYeWCFhRrH2ckHC7z6b6xKqUzM2h1uMiw9dxMoNcR28xXZ0f"
+	signer, err := crypto.MLDSA44SignerFromHex("4ad78f2f96d4c9dc25525ca1b6d2980f5fe389a6ef15f21413151b518a71a11f")
+	if err != nil {
+		t.Fatal(err)
+	}
+	expPub := signer.MLDSA44Public()
+
+	name, blob, _, err := ParsePublicKey(testPubFile)
+	if err != nil {
+		t.Errorf("failed ParsePublicKeyFile: %v", err)
+	}
+	if name != MLDSA44Name {
+		t.Errorf("unexpected key type %q", name)
+	}
+	if !bytes.Equal(expPub[:], blob) {
+		t.Errorf("unexpected pubkey blob %x", blob)
+	}
+}
+
+func TestWriteMLDSA44PrivateKeyFile(t *testing.T) {
+	nonce := [4]byte{'0', '1', '2', '3'}
+	priv := crypto.MLDSA44PrivateKey{0xde, 0xad, 0xbe, 0xef}
+	signer := crypto.NewMLDSA44Signer(&priv)
+	pub := signer.MLDSA44Public()
+	expFile := []byte(
+		`-----BEGIN OPENSSH PRIVATE KEY-----
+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
+-----END OPENSSH PRIVATE KEY-----
+`)
+
+	var buf bytes.Buffer
+
+	if err := writeMLDSA44PrivateKeyFile(&buf, &pub, &priv, nonce); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(buf.Bytes(), expFile) {
+		t.Errorf("unexpected file:\n%s", buf.Bytes())
+	}
+	name, pubBlob, privBlob, err := ParsePrivateKeyFile(buf.Bytes())
+	if err != nil {
+		t.Fatalf("failed to parse private key file: %v", err)
+	}
+	if want := MLDSA44Name; name != want {
+		t.Errorf("unexpected key type %q, wanted %q", name, want)
+	}
+	if !bytes.Equal(privBlob, priv[:]) {
+		t.Errorf("unexpected private blob %x, wanted %x", privBlob, priv)
+	}
+	if !bytes.Equal(pubBlob, pub[:]) {
+		t.Errorf("unexpected public blob %x, wanted %x", pubBlob, pub)
+	}
+}

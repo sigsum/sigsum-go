@@ -15,7 +15,7 @@ func main() {
 		log.Fatalf("reading key from stdin failed: %v", err)
 	}
 	ascii := string(data)
-	if !strings.HasPrefix(ascii, "ssh-ed25519 ") {
+	if !strings.HasPrefix(ascii, "ssh-") {
 		log.Fatalf("reading key input doesn't look like an openssh public key: %q", ascii)
 	}
 	publicKey, err := key.ParsePublicKey(ascii)

@@ -73,6 +73,9 @@ Options:
 		if err != nil {
 			log.Fatal(err)
 		}
+		if _, ok := signer.Public().(*crypto.Ed25519PublicKey); !ok {
+			log.Fatal("unexpected type of signing key, must be ed25519")
+		}
 		logKey, err := key.ReadEd25519PublicKeyFile(settings.logKeyFile)
 		if err != nil {
 			log.Fatal(err)

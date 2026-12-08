@@ -1,0 +1,21 @@
+#! /bin/sh
+
+set -e
+
+./bin/sigsum-key generate -t mldsa44 -o test.key
+
+grep '^ssh-mldsa-44 ' test.key.pub >/dev/null
+
+echo foo > test.msg
+rm -f test.msg.sig
+
+./bin/sigsum-key sign -n sigsum-test -k test.key -o test.msg.sig < test.msg
+./bin/sigsum-key verify -n sigsum-test -k test.key.pub -s test.msg.sig < test.msg
+
+# Check that modified message makes verification fail.
+if (cat test.msg && echo) \
+    | ./bin/sigsum-key verify -n sigsum-test -k test.key.pub -s test.msg.sig 2>/dev/null ; then
+    false
+else
+    true
+fi

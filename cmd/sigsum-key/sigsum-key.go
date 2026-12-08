@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/hex"
 	"fmt"
 	"io"
 	"log"
@@ -20,6 +21,7 @@ import (
 
 type GenSettings struct {
 	outputFile string
+	keyType    string
 }
 
 type VerifySettings struct {
@@ -88,12 +90,30 @@ Options:
 	case "generate", "gen":
 		var settings GenSettings
 		settings.parse(os.Args)
-		pub, signer, err := crypto.NewEd25519KeyPair()
-		if err != nil {
-			log.Fatalf("Generating key failed: %v\n", err)
+		switch settings.keyType {
+		case "ed25519", "":
+			pub, signer, err := crypto.NewEd25519KeyPair()
+			if err != nil {
+				log.Fatalf("Generating key failed: %v\n", err)
+			}
+			priv := signer.Private()
+			writeKeyFiles(settings.outputFile, ssh.FormatEd25519PublicKey(&pub),
+				func(w io.Writer) error {
+					return ssh.WriteEd25519PrivateKeyFile(w, &pub, &priv)
+				})
+		case "mldsa44":
+			pub, signer, err := crypto.NewMLDSA44KeyPair()
+			if err != nil {
+				log.Fatalf("Generating key failed: %v\n", err)
+			}
+			priv := signer.Private()
+			writeKeyFiles(settings.outputFile, ssh.FormatMLDSA44PublicKey(&pub),
+				func(w io.Writer) error {
+					return ssh.WriteMLDSA44PrivateKeyFile(w, &pub, &priv)
+				})
+		default:
+			log.Fatalf("Unknown key type %q, must be \"ed25519\" (default) or \"mldsa44\".", settings.keyType)
 		}
-		priv := signer.Private()
-		writeKeyFiles(settings.outputFile, &pub, &priv)
 	case "verify":
 		var settings VerifySettings
 		settings.parse(os.Args)
@@ -257,6 +277,7 @@ a ".pub" suffix and is written in OpenSSH public-key format.
 `
 	set := newOptionSet(args, "")
 	set.FlagLong(&s.outputFile, "output", 'o', "File to store the private key in", "key-file").Mandatory()
+	set.FlagLong(&s.keyType, "type", 't', "Key type", "ed25519 (default) or mldsa44")
 	parseNoArgs(set, args, usage)
 }
 
@@ -367,16 +388,14 @@ func withOutput(outputFile string, mode os.FileMode, f func(io.Writer) error) {
 	}
 }
 
-func writeKeyFiles(outputFile string, pub *crypto.Ed25519PublicKey, priv *crypto.Ed25519PrivateKey) {
-	withOutput(outputFile, 0600, func(f io.Writer) error {
-		return ssh.WriteEd25519PrivateKeyFile(f, pub, priv)
-	})
+func writeKeyFiles(outputFile string, public string, writePrivate func(io.Writer) error) {
+	withOutput(outputFile, 0600, writePrivate)
 	if len(outputFile) > 0 {
 		// Openssh insists that also public key files have
 		// restrictive permissions.
 		withOutput(outputFile+".pub", 0600,
 			func(f io.Writer) error {
-				_, err := io.WriteString(f, ssh.FormatEd25519PublicKey(pub))
+				_, err := io.WriteString(f, public)
 				return err
 			})
 	}
@@ -389,12 +408,12 @@ func writeSignatureFile(outputFile string, signature crypto.Signature) {
 	})
 }
 
-func readSignatureFile(fileName string) crypto.Ed25519Signature {
+func readSignatureFile(fileName string) crypto.Signature {
 	contents, err := os.ReadFile(fileName)
 	if err != nil {
 		log.Fatalf("Reading file %q failed: %v", fileName, err)
 	}
-	signature, err := crypto.Ed25519SignatureFromHex(strings.TrimSpace(string(contents)))
+	signature, err := hex.DecodeString(strings.TrimSpace(string(contents)))
 	if err != nil {
 		log.Fatal(err)
 	}

@@ -12,11 +12,12 @@ const (
 	Ed25519Name = "ssh-ed25519"
 )
 
-func Ed25519PublicKeyFromBlob(blob []byte) (crypto.Ed25519PublicKey, error) {
+func Ed25519PublicKeyFromBlob(blob []byte) (*crypto.Ed25519PublicKey, error) {
 	if got, want := len(blob), crypto.Ed25519PublicKeySize; got != want {
-		return crypto.Ed25519PublicKey{}, fmt.Errorf("unexpected size of ssh ed25519 public key: got %d, want %d", got, want)
+		return nil, fmt.Errorf("unexpected size of ssh ed25519 public key: got %d, want %d", got, want)
 	}
-	return crypto.Ed25519PublicKey(blob), nil
+	pub := crypto.Ed25519PublicKey(blob)
+	return &pub, nil
 }
 
 func Ed25519SignerFromBlob(blob []byte) (*crypto.Ed25519Signer, error) {

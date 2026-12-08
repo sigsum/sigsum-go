@@ -42,6 +42,11 @@ func main() {
 		log.Fatalf("parsing public key failed: %v", err)
 	}
 	publicKey := signer.Public()
+	publicEd25519, ok := publicKey.(*crypto.Ed25519PublicKey)
+	if !ok {
+		log.Fatalf("Unexpected type %T for signing key", publicKey)
+	}
+
 	t := merkle.NewTree()
 	for i := uint64(0); i < newSize; i++ {
 		h := crypto.Hash{}
@@ -73,11 +78,7 @@ func main() {
 		log.Fatal(err)
 	}
 
-	origin := types.SigsumCheckpointOrigin(publicKey)
-	publicEd25519, ok := publicKey.(*crypto.Ed25519PublicKey)
-	if !ok {
-		log.Fatalf("Unexpected type %T for signing key", publicKey)
-	}
+	origin := types.SigsumCheckpointOrigin(publicEd25519)
 
 	if err := (&checkpoint.Checkpoint{
 		TreeHead:  sth.TreeHead,
