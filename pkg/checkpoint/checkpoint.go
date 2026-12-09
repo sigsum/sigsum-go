@@ -51,9 +51,9 @@ type Checkpoint struct {
 	// Represents the log's own signature on the checkpoint, i.e.,
 	// a signature line where the key name equals the checkpoint
 	// origin.
-	Signature    crypto.Ed25519Signature
-	KeyId        KeyId // The key id associated with Signature
-	Cosignatures map[KeyId]CosignatureLine
+	Signature crypto.Ed25519Signature
+	KeyId     KeyId // The key id associated with Signature
+
 }
 
 // Produces the checkpoint body, i.e., the data to be signed when
@@ -72,40 +72,11 @@ func VerifyTreeHead(key *crypto.Ed25519PublicKey, origin string, th *merkle.Tree
 	return key.Verify([]byte(FormatCheckpointBody(origin, th)), signature)
 }
 
-func (cp *Checkpoint) Equal(other *Checkpoint) bool {
-	if cp == nil || other == nil {
-		return cp == other
-	}
-	if cp.TreeHead != other.TreeHead ||
-		cp.Origin != other.Origin ||
-		cp.Signature != other.Signature ||
-		cp.KeyId != other.KeyId {
-		return false
-	}
-	if len(cp.Cosignatures) != len(other.Cosignatures) {
-		return false
-	}
-	for k, v := range cp.Cosignatures {
-		if otherV, ok := other.Cosignatures[k]; !ok || v != otherV {
-			return false
-		}
-	}
-	return true
-}
-
 func (cp *Checkpoint) ToASCII(w io.Writer) error {
 	if _, err := fmt.Fprintf(w, "%s\n", FormatCheckpointBody(cp.Origin, &cp.TreeHead)); err != nil {
 		return err
 	}
-	if err := WriteEd25519Signature(w, cp.Origin, cp.KeyId, &cp.Signature); err != nil {
-		return err
-	}
-	for _, cs := range cp.Cosignatures {
-		if err := cs.ToASCII(w); err != nil {
-			return err
-		}
-	}
-	return nil
+	return WriteEd25519Signature(w, cp.Origin, cp.KeyId, &cp.Signature)
 }
 
 // The keyName identifies the signature line of interest. If keyName
