@@ -58,11 +58,6 @@ func (cli *Client) GetTreeHead(ctx context.Context) (cth types.CosignedTreeHead,
 	return
 }
 
-func (cli *Client) Checkpoint(ctx context.Context) (cp checkpoint.Checkpoint, err error) {
-	err = cli.get(ctx, types.EndpointCheckpoint.Path(cli.config.URL), cp.FromASCII)
-	return
-}
-
 func (cli *Client) GetInclusionProof(ctx context.Context, req requests.InclusionProof) (proof types.InclusionProof, err error) {
 	if req.Size == 0 {
 		return types.InclusionProof{}, api.ErrNotFound

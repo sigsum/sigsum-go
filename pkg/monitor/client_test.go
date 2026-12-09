@@ -10,7 +10,6 @@ import (
 	"github.com/golang/mock/gomock"
 
 	"sigsum.org/sigsum-go/v2/pkg/api"
-	"sigsum.org/sigsum-go/v2/pkg/checkpoint"
 	"sigsum.org/sigsum-go/v2/pkg/crypto"
 	"sigsum.org/sigsum-go/v2/pkg/merkle"
 	"sigsum.org/sigsum-go/v2/pkg/mocks/mockapi"
@@ -35,25 +34,6 @@ func (l *testLog) GetTreeHead(_ context.Context) (types.CosignedTreeHead, error)
 	}
 	sth, err := types.SignTreeHead(l.signer, &th)
 	return types.CosignedTreeHead{SignedTreeHead: sth}, err
-}
-
-func (l *testLog) Checkpoint(_ context.Context) (checkpoint.Checkpoint, error) {
-	th := merkle.TreeHead{
-		Size:     uint64(l.tree.Size()),
-		RootHash: l.tree.GetRootHash(),
-	}
-	logPub := l.signer.(*crypto.Ed25519Signer).Ed25519Public()
-	logOrigin := types.SigsumCheckpointOrigin(&logPub)
-	sig, err := checkpoint.SignTreeHead(l.signer, logOrigin, &th)
-	if err != nil {
-		return checkpoint.Checkpoint{}, err
-	}
-	return checkpoint.Checkpoint{
-		TreeHead:  th,
-		Origin:    logOrigin,
-		Signature: sig,
-		KeyId:     checkpoint.NewLogKeyId(logOrigin, (*crypto.Ed25519PublicKey)(logPub[:])),
-	}, nil
 }
 
 func (l *testLog) GetInclusionProof(_ context.Context, req requests.InclusionProof) (types.InclusionProof, error) {

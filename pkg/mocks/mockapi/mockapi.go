@@ -113,21 +113,6 @@ func (mr *MockLogMockRecorder) GetTreeHead(arg0 interface{}) *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetTreeHead", reflect.TypeOf((*MockLog)(nil).GetTreeHead), arg0)
 }
 
-// Checkpoint mocks base method.
-func (m *MockLog) Checkpoint(arg0 context.Context) (checkpoint.Checkpoint, error) {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "Checkpoint", arg0)
-	ret0, _ := ret[0].(checkpoint.Checkpoint)
-	ret1, _ := ret[1].(error)
-	return ret0, ret1
-}
-
-// Checkpoint indicates an expected call of Checkpoint.
-func (mr *MockLogMockRecorder) Checkpoint(arg0 any) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Checkpoint", reflect.TypeOf((*MockLog)(nil).Checkpoint), arg0)
-}
-
 // MockSecondary is a mock of Secondary interface.
 type MockSecondary struct {
 	ctrl     *gomock.Controller
