@@ -140,12 +140,12 @@ func TestSignedTreeHeadVerify(t *testing.T) {
 		},
 		Signature: mustSignatureFromHex(t, "c60e5151b9d0f0efaf57022c0ec306c0f0275afef69333cc89df4fda328c87949fcfa44564f35020938a4cd6c1c50bc0349b2f54b82f5f6104b9cd52be2cd90e"),
 	}
-	if !sth.Verify(&pub) {
+	if !sth.Verify(pub) {
 		t.Errorf("failed verifying a valid signed tree head")
 	}
 
 	sth.Size += 1
-	if sth.Verify(&pub) {
+	if sth.Verify(pub) {
 		t.Errorf("succeeded verifying an invalid signed tree head")
 	}
 }
@@ -364,8 +364,8 @@ func validCosignedTreeHeadASCII(t *testing.T) string {
 	)
 }
 
-func mustParsePublicKey(t *testing.T, sshKey string) crypto.Ed25519PublicKey {
-	pub, err := key.ParsePublicKey(sshKey)
+func mustParsePublicKey(t *testing.T, sshKey string) *crypto.Ed25519PublicKey {
+	pub, err := key.ParseEd25519PublicKey(sshKey)
 	if err != nil {
 		t.Fatal(err)
 	}

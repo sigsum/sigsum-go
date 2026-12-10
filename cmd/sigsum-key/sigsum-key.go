@@ -148,13 +148,13 @@ the default behavior using the -k and -o options.
 			log.Fatal(err)
 		}
 		withOutput(settings.outputFile, 0660, func(f io.Writer) error {
-			_, err := fmt.Fprintf(f, "%x\n", publicKey[:])
+			_, err := fmt.Fprintf(f, "%x\n", publicKey.Bytes())
 			return err
 		})
 	case "to-vkey":
 		var settings VkeyExportSettings
 		settings.parse(os.Args)
-		publicKey, err := key.ParsePublicKey(readInput(settings.keyFile))
+		publicKey, err := key.ParseEd25519PublicKey(readInput(settings.keyFile))
 		if err != nil {
 			log.Fatalf("Invalid key: %v", err)
 		}
@@ -163,9 +163,9 @@ the default behavior using the -k and -o options.
 			if settings.keyType != checkpoint.SigTypeEd25519 {
 				log.Fatal("Key name (-n) option is required for cosignature/v1 keys")
 			}
-			name = types.SigsumCheckpointOrigin(&publicKey)
+			name = types.SigsumCheckpointOrigin(publicKey)
 		}
-		nv := checkpoint.NewNoteVerifier(name, settings.keyType, &publicKey)
+		nv := checkpoint.NewNoteVerifier(name, settings.keyType, publicKey)
 		withOutput(settings.outputFile, 0660, func(f io.Writer) error {
 			_, err := fmt.Fprintln(f, nv.String())
 			return err

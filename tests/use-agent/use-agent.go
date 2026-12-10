@@ -26,7 +26,7 @@ func main() {
 	if err != nil {
 		log.Fatalf("parsing key failed: %v", err)
 	}
-	if !signer.Public().Equal(&publicKey) {
+	if !signer.Public().Equal(publicKey) {
 		log.Fatalf("internal error, public key inconsistency\n  %x\n  %x\n",
 			publicKey, signer.Public().Bytes())
 	}

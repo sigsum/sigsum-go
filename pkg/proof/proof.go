@@ -165,7 +165,7 @@ func (sp *SigsumProof) ToASCII(w io.Writer) error {
 	return sp.Inclusion.ToASCII(w)
 }
 
-func (sp *SigsumProof) Verify(msg *crypto.Hash, submitKeys map[crypto.Hash]crypto.Ed25519PublicKey, policy *policy.Policy) error {
+func (sp *SigsumProof) Verify(msg *crypto.Hash, submitKeys map[crypto.Hash]crypto.PublicKey, policy *policy.Policy) error {
 	checksum := crypto.HashBytes(msg[:])
 	leaf := sp.Leaf.ToLeaf(&checksum)
 	if err := leaf.Verify(submitKeys); err != nil {
@@ -178,7 +178,7 @@ func (sp *SigsumProof) Verify(msg *crypto.Hash, submitKeys map[crypto.Hash]crypt
 	return sp.Inclusion.Verify(&leafHash, &sp.TreeHead.TreeHead)
 }
 
-func (sp *SigsumProof) VerifyNoCosignatures(msg *crypto.Hash, submitKeys map[crypto.Hash]crypto.Ed25519PublicKey, logKey *crypto.Ed25519PublicKey) error {
+func (sp *SigsumProof) VerifyNoCosignatures(msg *crypto.Hash, submitKeys map[crypto.Hash]crypto.PublicKey, logKey *crypto.Ed25519PublicKey) error {
 	policy, err := policy.NewKofNPolicy([]crypto.Ed25519PublicKey{*logKey}, nil, 0)
 	if err != nil {
 		return fmt.Errorf("internal error: %v", err)

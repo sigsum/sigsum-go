@@ -12,14 +12,27 @@ import (
 )
 
 // Expects an Openssh public key (single-line format)
-func ParsePublicKey(ascii string) (crypto.Ed25519PublicKey, error) {
-	key, _, err := ssh.ParsePublicEd25519(ascii)
+func ParsePublicKey(ascii string) (crypto.PublicKey, error) {
+	key, _, err := ssh.ParsePublic(ascii)
 	return key, err
 }
 
 // Expects an Openssh public key (single-line format)
-func ParsePublicKeyWithPolicyName(ascii string) (crypto.Ed25519PublicKey, string, error) {
-	return ssh.ParsePublicEd25519(ascii)
+func ParsePublicKeyWithPolicyName(ascii string) (crypto.PublicKey, string, error) {
+	return ssh.ParsePublic(ascii)
+}
+
+// Convenience function to parse a key and require that it is of Ed25519 type.
+func ParseEd25519PublicKey(ascii string) (*crypto.Ed25519PublicKey, error) {
+	key, _, err := ssh.ParsePublic(ascii)
+	if err != nil {
+		return nil, err
+	}
+	ed25519Key, ok := key.(*crypto.Ed25519PublicKey)
+	if !ok {
+		return nil, fmt.Errorf("unexpected public key type %T", key)
+	}
+	return ed25519Key, nil
 }
 
 // Supports two formats:
@@ -35,13 +48,17 @@ func ParsePrivateKey(ascii string) (crypto.Signer, string, error) {
 	// Accepts public keys only in openssh format, since with raw
 	// hex-encoded keys, we can't distinguish between public and
 	// private keys.
-	key, policyName, err := ssh.ParsePublicEd25519(ascii)
+	key, policyName, err := ssh.ParsePublic(ascii)
 	if err == nil {
+		ed25519key, ok := key.(*crypto.Ed25519PublicKey)
+		if !ok {
+			return nil, "", fmt.Errorf("unexpected public key type %T", key)
+		}
 		c, err := ssh.Connect()
 		if err != nil {
 			return nil, "", fmt.Errorf("only public key available, and no ssh-agent: %v", err)
 		}
-		signer, err := c.NewSigner(&key)
+		signer, err := c.NewSigner(ed25519key)
 		return signer, policyName, err
 	}
 	// ParsePublicEd25519 failed, assume private key case
@@ -53,22 +70,35 @@ func ParsePrivateKey(ascii string) (crypto.Signer, string, error) {
 	return signer, "", err
 }
 
-func ReadPublicKeyFile(fileName string) (crypto.Ed25519PublicKey, error) {
+func ReadPublicKeyFile(fileName string) (crypto.PublicKey, error) {
 	key, _, err := ReadPublicKeyFileWithPolicyName(fileName)
 	return key, err
 }
 
-func ReadPublicKeyFileWithPolicyName(fileName string) (crypto.Ed25519PublicKey, string, error) {
+func ReadPublicKeyFileWithPolicyName(fileName string) (crypto.PublicKey, string, error) {
 	contents, err := os.ReadFile(fileName)
 	if err != nil {
-		return crypto.Ed25519PublicKey{}, "", err
+		return nil, "", err
 	}
 	key, policyName, err := ParsePublicKeyWithPolicyName(string(contents))
 	if err != nil {
-		return crypto.Ed25519PublicKey{}, "", fmt.Errorf("parsing public key file %q failed: %v",
+		return nil, "", fmt.Errorf("parsing public key file %q failed: %v",
 			fileName, err)
 	}
 	return key, policyName, nil
+}
+
+// Convenience function to read a key and require that it is of Ed25519 type.
+func ReadEd25519PublicKeyFile(fileName string) (*crypto.Ed25519PublicKey, error) {
+	key, err := ReadPublicKeyFile(fileName)
+	if err != nil {
+		return nil, err
+	}
+	ed25519Key, ok := key.(*crypto.Ed25519PublicKey)
+	if !ok {
+		return nil, fmt.Errorf("unexpected public key type %T", key)
+	}
+	return ed25519Key, nil
 }
 
 // This function returns public keys along with (optionally) a single
@@ -76,8 +106,8 @@ func ReadPublicKeyFileWithPolicyName(fileName string) (crypto.Ed25519PublicKey, 
 // determines if a policy name is to be returned. If getPolicy is true
 // and a policy name is present in any of the pubkeys, then this function
 // requires that the same policy name is given for all pubkeys.
-func parsePublicKeys(f io.Reader, getPolicy bool) (map[crypto.Hash]crypto.Ed25519PublicKey, string, error) {
-	keys := make(map[crypto.Hash]crypto.Ed25519PublicKey)
+func parsePublicKeys(f io.Reader, getPolicy bool) (map[crypto.Hash]crypto.PublicKey, string, error) {
+	keys := make(map[crypto.Hash]crypto.PublicKey)
 	var policyNames []string
 	scanner := bufio.NewScanner(f)
 	var n int
@@ -122,13 +152,13 @@ func parsePublicKeys(f io.Reader, getPolicy bool) (map[crypto.Hash]crypto.Ed2551
 
 // ParsePublicKeys reads and parses public keys from r in OpenSSH authorized_keys format.
 // All keys must be of type ssh-ed25519 and it is an error if r contains duplicate keys or no keys at all.
-func ParsePublicKeys(r io.Reader) (map[crypto.Hash]crypto.Ed25519PublicKey, error) {
+func ParsePublicKeys(r io.Reader) (map[crypto.Hash]crypto.PublicKey, error) {
 	keys, _, err := parsePublicKeys(r, false)
 	return keys, err
 }
 
 // ReadPublicKeysFile is like ParsePublicKeys but reads from the named file.
-func ReadPublicKeysFile(fileName string) (map[crypto.Hash]crypto.Ed25519PublicKey, error) {
+func ReadPublicKeysFile(fileName string) (map[crypto.Hash]crypto.PublicKey, error) {
 	f, err := os.Open(fileName)
 	if err != nil {
 		return nil, err
@@ -144,12 +174,12 @@ func ReadPublicKeysFile(fileName string) (map[crypto.Hash]crypto.Ed25519PublicKe
 // ParsePublicKeysWithPolicy is like ParsePublicKeys but also returns a single policy name extracted from the pubkeys file.
 // If a policy name is present in any of the pubkeys, then this function requires that the same policy name is given for all pubkeys.
 // The returned policy name is the empty string if no key specifies one.
-func ParsePublicKeysWithPolicy(r io.Reader) (map[crypto.Hash]crypto.Ed25519PublicKey, string, error) {
+func ParsePublicKeysWithPolicy(r io.Reader) (map[crypto.Hash]crypto.PublicKey, string, error) {
 	return parsePublicKeys(r, true)
 }
 
 // ReadPublicKeysFileWithPolicy is like ParsePublicKeysWithPolicy but reads from the named file.
-func ReadPublicKeysFileWithPolicy(fileName string) (map[crypto.Hash]crypto.Ed25519PublicKey, string, error) {
+func ReadPublicKeysFileWithPolicy(fileName string) (map[crypto.Hash]crypto.PublicKey, string, error) {
 	f, err := os.Open(fileName)
 	if err != nil {
 		return nil, "", err

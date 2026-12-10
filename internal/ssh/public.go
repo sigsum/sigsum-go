@@ -56,33 +56,33 @@ func getPolicy(field string) (string, error) {
 }
 
 // Returns public key and policy name, in case a "sigsum-policy=" option is found
-func ParsePublicEd25519(asciiKey string) (crypto.Ed25519PublicKey, string, error) {
+func ParsePublic(asciiKey string) (crypto.PublicKey, string, error) {
 	// Split into fields, recognizing exclusively ascii space and TAB
 	fields := strings.FieldsFunc(asciiKey, func(c rune) bool {
 		return c == ' ' || c == '\t'
 	})
 	if len(fields) < 2 {
-		return crypto.Ed25519PublicKey{}, "", fmt.Errorf("invalid public key, splitting line failed")
+		return nil, "", fmt.Errorf("invalid public key, splitting line failed")
 	}
 	policyName, err := getPolicy(fields[0])
 	if err != nil {
-		return crypto.Ed25519PublicKey{}, "", err
+		return nil, "", err
 	}
 	if policyName != "" {
 		fields = fields[1:]
 		if len(fields) < 2 {
-			return crypto.Ed25519PublicKey{}, "", fmt.Errorf("invalid public key after stripping policy")
+			return nil, "", fmt.Errorf("invalid public key after stripping policy")
 		}
 	}
 	if fields[0] != "ssh-ed25519" {
-		return crypto.Ed25519PublicKey{}, "", fmt.Errorf("unsupported public key type: %v", fields[0])
+		return nil, "", fmt.Errorf("unsupported public key type: %v", fields[0])
 	}
 	blob, err := base64.StdEncoding.DecodeString(fields[1])
 	if err != nil {
-		return crypto.Ed25519PublicKey{}, "", err
+		return nil, "", err
 	}
 	pubkey, err := parseBytes(blob, nil, readPublicEd25519)
-	return pubkey, policyName, err
+	return &pubkey, policyName, err
 }
 
 func FormatPublicEd25519(pub *crypto.Ed25519PublicKey) string {

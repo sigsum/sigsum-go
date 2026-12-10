@@ -70,7 +70,7 @@ func TestLeafVerify(t *testing.T) {
 	checksum := validChecksum(t)
 	pub, signer := newKeyPair(t)
 
-	keys := map[crypto.Hash]crypto.Ed25519PublicKey{pub.Hash(): pub}
+	keys := map[crypto.Hash]crypto.PublicKey{pub.Hash(): &pub}
 
 	sig, err := SignLeafChecksum(signer, &checksum)
 	if err != nil {

@@ -51,15 +51,15 @@ func main() {
 	if !ok {
 		log.Fatalf("Unexpected type %T for signing key", publicKey)
 	}
-	logPub, err := key.ReadPublicKeyFile(settings.logKey)
+	logPub, err := key.ReadEd25519PublicKeyFile(settings.logKey)
 	if err != nil {
 		log.Fatal(err)
 	}
 	state := state{fileName: settings.stateFile}
-	if err := state.Load(publicEd25519, &logPub); err != nil {
+	if err := state.Load(publicEd25519, logPub); err != nil {
 		log.Fatal(err)
 	}
-	witness := newWitness(signer, publicEd25519, &logPub, &state)
+	witness := newWitness(signer, publicEd25519, logPub, &state)
 
 	httpServer := http.Server{
 		Addr:    settings.hostAndPort,

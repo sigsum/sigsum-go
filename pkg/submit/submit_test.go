@@ -73,8 +73,8 @@ func TestSubmitSuccess(t *testing.T) {
 		}
 
 		pr := proofs[0]
-		if err := pr.Verify(&msg, map[crypto.Hash]crypto.Ed25519PublicKey{
-			submitPub.Hash(): submitPub}, p); err != nil {
+		if err := pr.Verify(&msg, map[crypto.Hash]crypto.PublicKey{
+			submitPub.Hash(): &submitPub}, p); err != nil {
 			t.Errorf("returned sigsum proof failed to verify: %v", err)
 		}
 	}

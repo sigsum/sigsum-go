@@ -73,12 +73,12 @@ Options:
 		if err != nil {
 			log.Fatal(err)
 		}
-		logKey, err := key.ReadPublicKeyFile(settings.logKeyFile)
+		logKey, err := key.ReadEd25519PublicKeyFile(settings.logKeyFile)
 		if err != nil {
 			log.Fatal(err)
 		}
 
-		signature, err := token.MakeToken(signer, &logKey)
+		signature, err := token.MakeToken(signer, logKey)
 		if err != nil {
 			log.Fatalf("Signing failed: %v", err)
 		}
@@ -93,12 +93,12 @@ Options:
 	case "record":
 		var settings recordSettings
 		settings.parse(os.Args)
-		logKey, err := key.ReadPublicKeyFile(settings.keyFile)
+		logKey, err := key.ReadEd25519PublicKeyFile(settings.keyFile)
 		if err != nil {
 			log.Fatal(err)
 		}
 		withOutput(settings.outputFile, func(w io.Writer) error {
-			_, err := fmt.Fprintf(w, "%s IN TXT \"%x\"\n", token.Label, logKey)
+			_, err := fmt.Fprintf(w, "%s IN TXT \"%x\"\n", token.Label, *logKey)
 			return err
 		})
 	case "verify":
@@ -107,7 +107,7 @@ Options:
 		if settings.quiet {
 			log.SetOutput(io.Discard)
 		}
-		logKey, err := key.ReadPublicKeyFile(settings.logKeyFile)
+		logKey, err := key.ReadEd25519PublicKeyFile(settings.logKeyFile)
 		if err != nil {
 			log.Fatal(err)
 		}
@@ -144,18 +144,18 @@ Options:
 			log.Fatalf("Invalid hex signature: %v", err)
 		}
 		if domain != nil {
-			if err := token.NewDnsVerifier(&logKey).Verify(
+			if err := token.NewDnsVerifier(logKey).Verify(
 				context.Background(),
 				&token.SubmitHeader{Domain: *domain, Token: signature[:]}); err != nil {
 				log.Fatalf("Verifying with domain %q failed: %v", *domain, err)
 			}
 		}
 		if len(settings.keyFile) > 0 {
-			key, err := key.ReadPublicKeyFile(settings.keyFile)
+			key, err := key.ReadEd25519PublicKeyFile(settings.keyFile)
 			if err != nil {
 				log.Fatal(err)
 			}
-			if err := token.VerifyToken(&key, &logKey, signature[:]); err != nil {
+			if err := token.VerifyToken(key, logKey, signature[:]); err != nil {
 				log.Fatalf("Verifying using given key failed: %v", err)
 			}
 		}
