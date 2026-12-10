@@ -66,7 +66,7 @@ func (c *Connection) request(msg []byte) ([]byte, error) {
 func (c Connection) SignEd25519(publicKey *crypto.Ed25519PublicKey, msg []byte) (crypto.Signature, error) {
 	buffer, err := c.request(bytes.Join([][]byte{
 		[]byte{sshAgentSignRequest},
-		serializeString(serializePublicEd25519(publicKey)),
+		serializeString(serializeEd25519PublicKey(publicKey)),
 		serializeString(msg),
 		serializeUint32(0), // flags
 	}, nil))

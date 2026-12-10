@@ -31,7 +31,7 @@ gX4rCMeNlFXpDyZqodB4AAAADm5pc3NlQGJseWdsYW5zAQIDBAUGBw==
 	if pub != signer.Ed25519Public() {
 		t.Errorf("inconsistent public key, doesn't match signer.Public()")
 	}
-	pubFromFile, _, err := ParsePublic(testPub)
+	pubFromFile, _, err := ParsePublicKey(testPub)
 	if err != nil {
 		t.Fatalf("failed to parse pubkey file")
 	}

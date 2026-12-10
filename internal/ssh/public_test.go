@@ -30,7 +30,7 @@ func TestParsePublicEd25519(t *testing.T) {
 		{"with policy name twice", "sigsum-policy=\"abc\" sigsum-policy=\"def\" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDFMuCrItf6Qzxi/GQr6R1m4B3lwn5kfc28ETV4TvLym comment", false, ""},
 		{"policy with broken ssh pub key", "sigsum-policy=\"0\" ssh-ed25519", false, ""},
 	} {
-		key, policyName, err := ParsePublic(table.ascii)
+		key, policyName, err := ParsePublicKey(table.ascii)
 		if err != nil {
 			if table.expSuccess {
 				t.Errorf("%q: parsing failed: %v", table.desc, err)

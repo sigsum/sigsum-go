@@ -13,18 +13,18 @@ import (
 
 // Expects an Openssh public key (single-line format)
 func ParsePublicKey(ascii string) (crypto.PublicKey, error) {
-	key, _, err := ssh.ParsePublic(ascii)
+	key, _, err := ssh.ParsePublicKey(ascii)
 	return key, err
 }
 
 // Expects an Openssh public key (single-line format)
 func ParsePublicKeyWithPolicyName(ascii string) (crypto.PublicKey, string, error) {
-	return ssh.ParsePublic(ascii)
+	return ssh.ParsePublicKey(ascii)
 }
 
 // Convenience function to parse a key and require that it is of Ed25519 type.
 func ParseEd25519PublicKey(ascii string) (*crypto.Ed25519PublicKey, error) {
-	key, _, err := ssh.ParsePublic(ascii)
+	key, _, err := ssh.ParsePublicKey(ascii)
 	if err != nil {
 		return nil, err
 	}
@@ -48,7 +48,7 @@ func ParsePrivateKey(ascii string) (crypto.Signer, string, error) {
 	// Accepts public keys only in openssh format, since with raw
 	// hex-encoded keys, we can't distinguish between public and
 	// private keys.
-	key, policyName, err := ssh.ParsePublic(ascii)
+	key, policyName, err := ssh.ParsePublicKey(ascii)
 	if err == nil {
 		ed25519key, ok := key.(*crypto.Ed25519PublicKey)
 		if !ok {

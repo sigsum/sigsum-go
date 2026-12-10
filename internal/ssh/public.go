@@ -10,14 +10,14 @@ import (
 	"sigsum.org/sigsum-go/v2/pkg/crypto"
 )
 
-func serializePublicEd25519(pub *crypto.Ed25519PublicKey) []byte {
+func serializeEd25519PublicKey(pub *crypto.Ed25519PublicKey) []byte {
 	return bytes.Join([][]byte{
 		serializeString("ssh-ed25519"),
 		serializeString(pub[:])},
 		nil)
 }
 
-func readPublicEd25519(r io.Reader) (crypto.Ed25519PublicKey, error) {
+func readEd25519PublicKey(r io.Reader) (crypto.Ed25519PublicKey, error) {
 	if err := readSkip(r, serializeString("ssh-ed25519")); err != nil {
 		return crypto.Ed25519PublicKey{}, fmt.Errorf("invalid public key blob prefix: %v", err)
 	}
@@ -56,7 +56,7 @@ func getPolicy(field string) (string, error) {
 }
 
 // Returns public key and policy name, in case a "sigsum-policy=" option is found
-func ParsePublic(asciiKey string) (crypto.PublicKey, string, error) {
+func ParsePublicKey(asciiKey string) (crypto.PublicKey, string, error) {
 	// Split into fields, recognizing exclusively ascii space and TAB
 	fields := strings.FieldsFunc(asciiKey, func(c rune) bool {
 		return c == ' ' || c == '\t'
@@ -81,12 +81,12 @@ func ParsePublic(asciiKey string) (crypto.PublicKey, string, error) {
 	if err != nil {
 		return nil, "", err
 	}
-	pubkey, err := parseBytes(blob, nil, readPublicEd25519)
+	pubkey, err := parseBytes(blob, nil, readEd25519PublicKey)
 	return &pubkey, policyName, err
 }
 
-func FormatPublicEd25519(pub *crypto.Ed25519PublicKey) string {
+func FormatEd25519PublicKey(pub *crypto.Ed25519PublicKey) string {
 	return "ssh-ed25519 " +
-		base64.StdEncoding.EncodeToString(serializePublicEd25519(pub)) +
+		base64.StdEncoding.EncodeToString(serializeEd25519PublicKey(pub)) +
 		" sigsum key\n"
 }
