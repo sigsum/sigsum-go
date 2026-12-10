@@ -183,18 +183,18 @@ func (cp *Checkpoint) VerifyCosignature(publicKey *crypto.Ed25519PublicKey, cosi
 // Returns a verified cosignature identified by public key. The key
 // name on the signature line is ignored, except that it is used to
 // construct the key id.
-func (cp *Checkpoint) VerifyCosignatureByKey(signatures []CosignatureLine, publicKey *crypto.Ed25519PublicKey) (CosignatureLine, error) {
+func (cp *Checkpoint) VerifyCosignatureByKey(signatures []CosignatureLine, publicKey *crypto.Ed25519PublicKey) (Cosignature, error) {
 	for _, signature := range signatures {
 		if keyId := NewWitnessKeyId(signature.KeyName, publicKey); signature.KeyId != keyId {
 			continue
 		}
 		if !cp.VerifyCosignature(publicKey, &signature.Cosignature) {
-			return CosignatureLine{}, fmt.Errorf("cosignature not valid")
+			return Cosignature{}, fmt.Errorf("cosignature not valid")
 		}
 
-		return signature, nil
+		return signature.Cosignature, nil
 	}
-	return CosignatureLine{}, fmt.Errorf("no cosignature for given key")
+	return Cosignature{}, fmt.Errorf("no cosignature for given key")
 }
 
 func signEd25519(signer crypto.Signer, msg []byte) (crypto.Ed25519Signature, error) {
