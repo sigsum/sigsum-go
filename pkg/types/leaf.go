@@ -30,7 +30,7 @@ func SignLeafChecksum(signer crypto.Signer, checksum *crypto.Hash) (crypto.Ed255
 	return signEd25519(signer, leafSignedData(checksum))
 }
 
-func VerifyLeafChecksum(key *crypto.Ed25519PublicKey, checksum *crypto.Hash, sig crypto.Signature) bool {
+func VerifyLeafChecksum(key crypto.PublicKey, checksum *crypto.Hash, sig crypto.Signature) bool {
 	return key.Verify(leafSignedData(checksum), sig)
 }
 
@@ -39,17 +39,17 @@ func SignLeafMessage(signer crypto.Signer, msg []byte) (crypto.Ed25519Signature,
 	return SignLeafChecksum(signer, &checksum)
 }
 
-func VerifyLeafMessage(key *crypto.Ed25519PublicKey, msg []byte, sig crypto.Signature) bool {
+func VerifyLeafMessage(key crypto.PublicKey, msg []byte, sig crypto.Signature) bool {
 	checksum := crypto.HashBytes(msg)
 	return VerifyLeafChecksum(key, &checksum, sig)
 }
 
-func (l *Leaf) Verify(keys map[crypto.Hash]crypto.Ed25519PublicKey) error {
+func (l *Leaf) Verify(keys map[crypto.Hash]crypto.PublicKey) error {
 	key, ok := keys[l.KeyHash]
 	if !ok {
 		return ErrUnknownKeyHash
 	}
-	if !VerifyLeafChecksum(&key, &l.Checksum, l.Signature[:]) {
+	if !VerifyLeafChecksum(key, &l.Checksum, l.Signature[:]) {
 		return fmt.Errorf("invalid leaf signature")
 	}
 	return nil

@@ -38,7 +38,7 @@ func writePrivateKeyFile(w io.Writer, signer *crypto.Ed25519Signer, nonce [4]byt
 	pub := signer.Ed25519Public()
 	priv := signer.Private()
 
-	pubBlob := serializePublicEd25519(&pub)
+	pubBlob := serializeEd25519PublicKey(&pub)
 
 	blob := bytes.Join([][]byte{
 		// Prefix + first copy of public key
@@ -141,7 +141,7 @@ type keyPair struct {
 // readPrivateKeyInner reads the inner private key data, i.e. the
 // section that is potentially encrypted.
 func readPrivateKeyInner(r io.Reader, publicKeyBlob []byte) (*keyPair, error) {
-	publicKey, err := parseBytes(publicKeyBlob, nil, readPublicEd25519)
+	publicKey, err := parseBytes(publicKeyBlob, nil, readEd25519PublicKey)
 	if err != nil {
 		return nil, err
 	}
