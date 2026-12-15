@@ -3,6 +3,7 @@ package monitor
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"sigsum.org/sigsum-go/v2/pkg/api"
 	"sigsum.org/sigsum-go/v2/pkg/client"
@@ -52,25 +53,11 @@ func (c *monitoringLogClient) getTreeHead(ctx context.Context, treeHead *merkle.
 	return cth.SignedTreeHead, nil
 }
 
-func (c *monitoringLogClient) getInclusionProofAtIndex(ctx context.Context,
-	index uint64, req requests.InclusionProof) (types.InclusionProof, error) {
-	proof, err := c.client.GetInclusionProof(ctx, req)
-	if err != nil {
-		return types.InclusionProof{}, newAlert(AlertLogError, "get-inclusion-proof failed: %w", err)
-	}
-	if proof.LeafIndex != index {
-		return types.InclusionProof{}, newAlert(AlertLogError, "unexpected get-inclusion-proof index, got %d, want %d", proof.LeafIndex, index)
-	}
-
-	return proof, nil
-}
-
-// Caches previous leaf hash and inclusion proof. Valid only for
-// retrieving the next range starting at LeafIndex + 1, and with the
-// same tree head.
+// Caches compact range up to previous leaf. Valid only for
+// retrieving the next range starting at LeafIndex + 1
 type getLeavesState struct {
-	leafHash crypto.Hash
-	proof    types.InclusionProof
+	size   uint64
+	cRange merkle.CompactRange
 }
 
 // Retrieves at most count leaves, starting at index, and check that
@@ -78,59 +65,66 @@ type getLeavesState struct {
 func (c *monitoringLogClient) getLeaves(ctx context.Context, state *getLeavesState, treeHead *merkle.TreeHead, req requests.Leaves) ([]types.Leaf, *getLeavesState, error) {
 	leaves, err := c.client.GetLeaves(ctx, req)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, newAlert(AlertLogError, "get-leaves request %v failed: %w", req, err)
 	}
-
+	if len(leaves) == 0 {
+		return nil, nil, newAlert(AlertLogError, "unexpected empty response from get-leaves, at %d", req.StartIndex)
+	}
 	start := req.StartIndex
 	end := req.StartIndex + uint64(len(leaves))
 
-	leafHashes := make([]crypto.Hash, 0, len(leaves)+1)
-	var proof types.InclusionProof
-
-	if state != nil {
-		if state.proof.LeafIndex+1 != req.StartIndex {
-			panic(fmt.Sprintf("invalid state, LeafIndex (%d), StartIndex (%d) should be adjacent",
-				state.proof.LeafIndex, req.StartIndex))
-		}
-		start = state.proof.LeafIndex
-		proof = state.proof
-		leafHashes = append(leafHashes, state.leafHash)
-	}
+	leafHashes := make([]crypto.Hash, 0, len(leaves))
 	for _, leaf := range leaves {
 		leafHashes = append(leafHashes, leaf.ToHash())
 	}
-	if state == nil {
-		var err error
-		proof, err = c.getInclusionProofAtIndex(ctx, start,
+
+	if state != nil {
+		if state.size != req.StartIndex {
+			panic(fmt.Sprintf("invalid state, Size (%d), StartIndex (%d) should be the same",
+				state.size, req.StartIndex))
+		}
+	} else {
+		proof, err := c.client.GetInclusionProof(ctx,
 			requests.InclusionProof{Size: treeHead.Size, LeafHash: leafHashes[0]})
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, newAlert(AlertLogError, "get-inclusion-proof failed: %w", err)
 		}
-	}
-
-	if len(leaves) == 1 {
+		if proof.LeafIndex != start {
+			return nil, nil, newAlert(AlertLogError, "unexpected get-inclusion-proof index, got %d, want %d", proof.LeafIndex, start)
+		}
 		if err := proof.Verify(&leafHashes[0], treeHead); err != nil {
 			return nil, nil, newAlert(AlertLogError, "inclusion proof for leaf %d not valid", proof.LeafIndex)
 		}
-		return leaves, &getLeavesState{leafHash: leafHashes[0], proof: proof}, nil
+		cRange := proofToCompactRange(&proof, treeHead.Size)
+		state = &getLeavesState{size: proof.LeafIndex, cRange: cRange}
 	}
+	cRange := state.cRange.Append(state.size, leafHashes)
 
-	if end == treeHead.Size {
-		if err := merkle.VerifyInclusionTail(leafHashes, start, &treeHead.RootHash, proof.Path); err != nil {
-			return nil, nil, newAlert(AlertLogError, "inclusion proof not valid for tail range %d:%d: %w",
-				start, end, err)
-		}
-		return leaves, nil, nil
-	}
-
-	endProof, err := c.getInclusionProofAtIndex(ctx, end-1,
-		requests.InclusionProof{Size: treeHead.Size, LeafHash: leafHashes[len(leafHashes)-1]})
+	proof, err := c.client.GetConsistencyProof(ctx,
+		requests.ConsistencyProof{OldSize: end, NewSize: treeHead.Size})
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, newAlert(AlertLogError, "get-consistency-proof failed: %w", err)
 	}
-	if err := merkle.VerifyInclusionBatch(leafHashes, start, treeHead, proof.Path, endProof.Path); err != nil {
-		return nil, nil, newAlert(AlertLogError, "inclusion proof not valid for range %d:%d: %w", start, end, err)
+	if err := proof.Verify(&merkle.TreeHead{Size: end, RootHash: cRange.Root()}, treeHead); err != nil {
+		return nil, nil, newAlert(AlertLogError, "consistency proof for size %d not valid", end)
 	}
 
-	return leaves, &getLeavesState{leafHash: leafHashes[len(leafHashes)-1], proof: endProof}, nil
+	return leaves, &getLeavesState{size: end, cRange: cRange}, nil
+}
+
+func proofToCompactRange(pr *types.InclusionProof, size uint64) merkle.CompactRange {
+	// Extract all the left siblings; they make up the compact
+	// range for the prefix up to but not including the leaf for
+	// which we have the inclusion proof. But in reverse order.
+	cRange := merkle.CompactRange{}
+	for fn, sn, path := pr.LeafIndex, size-1, pr.Path; sn > 0; fn, sn = fn>>1, sn>>1 {
+		if (fn & 1) == 1 {
+			cRange = append(cRange, path[0])
+			path = path[1:]
+		} else if fn < sn {
+			path = path[1:]
+		}
+	}
+	slices.Reverse(cRange)
+	return cRange
 }
