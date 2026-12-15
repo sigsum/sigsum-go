@@ -13,26 +13,34 @@ import (
 
 // Expects an Openssh public key (single-line format)
 func ParsePublicKey(ascii string) (crypto.PublicKey, error) {
-	key, _, err := ssh.ParsePublicKey(ascii)
-	return key, err
+	pub, _, err := ParsePublicKeyWithPolicyName(ascii)
+	if err != nil {
+		return nil, err
+	}
+	return pub, err
 }
 
 // Expects an Openssh public key (single-line format)
 func ParsePublicKeyWithPolicyName(ascii string) (crypto.PublicKey, string, error) {
-	return ssh.ParsePublicKey(ascii)
+	name, blob, policyName, err := ssh.ParsePublicKey(ascii)
+	if err != nil {
+		return nil, "", err
+	}
+	pub, err := blobToPublic(name, blob)
+	return pub, policyName, err
 }
 
 // Convenience function to parse a key and require that it is of Ed25519 type.
 func ParseEd25519PublicKey(ascii string) (*crypto.Ed25519PublicKey, error) {
-	key, _, err := ssh.ParsePublicKey(ascii)
+	name, blob, _, err := ssh.ParsePublicKey(ascii)
 	if err != nil {
 		return nil, err
 	}
-	ed25519Key, ok := key.(*crypto.Ed25519PublicKey)
-	if !ok {
-		return nil, fmt.Errorf("unexpected public key type %T", key)
+	if name != ssh.Ed25519Name {
+		return nil, fmt.Errorf("unexpected public key type %q", name)
 	}
-	return ed25519Key, nil
+	pub, err := ssh.Ed25519PublicKeyFromBlob(blob)
+	return &pub, err
 }
 
 // Supports two formats:
@@ -48,26 +56,31 @@ func ParsePrivateKey(ascii string) (crypto.Signer, string, error) {
 	// Accepts public keys only in openssh format, since with raw
 	// hex-encoded keys, we can't distinguish between public and
 	// private keys.
-	key, policyName, err := ssh.ParsePublicKey(ascii)
+	name, pubBlob, policyName, err := ssh.ParsePublicKey(ascii)
 	if err == nil {
-		ed25519key, ok := key.(*crypto.Ed25519PublicKey)
-		if !ok {
-			return nil, "", fmt.Errorf("unexpected public key type %T", key)
+		publicKey, err := blobToPublic(name, pubBlob)
+		if err != nil {
+			return nil, "", err
 		}
 		c, err := ssh.Connect()
 		if err != nil {
 			return nil, "", fmt.Errorf("only public key available, and no ssh-agent: %v", err)
 		}
-		signer, err := c.NewSigner(ed25519key)
+		signer, err := c.NewSigner(name, publicKey)
 		return signer, policyName, err
 	}
-	// ParsePublicEd25519 failed, assume private key case
-	_, signer, err := ssh.ParsePrivateKeyFile([]byte(ascii))
+	// ParsePublic failed, assume private key case
+	name, _, priv, err := ssh.ParsePrivateKeyFile([]byte(ascii))
 	if err == ssh.ErrNotPEM {
 		// TODO: Delete support for raw keys.
-		signer, err = crypto.Ed25519SignerFromHex(ascii)
+		signer, err := crypto.Ed25519SignerFromHex(ascii)
+		return signer, policyName, err
 	}
-	return signer, "", err
+	if name == ssh.Ed25519Name {
+		signer, err := ssh.Ed25519SignerFromBlob(priv)
+		return signer, "", err
+	}
+	return nil, "", fmt.Errorf("unsupported key type %q", name)
 }
 
 func ReadPublicKeyFile(fileName string) (crypto.PublicKey, error) {
@@ -210,4 +223,15 @@ func ReadPrivateKeyFileWithPolicy(fileName string) (crypto.Signer, string, error
 func ReadPrivateKeyFile(fileName string) (crypto.Signer, error) {
 	signer, _, err := ReadPrivateKeyFileWithPolicy(fileName)
 	return signer, err
+}
+
+func blobToPublic(name string, blob []byte) (crypto.PublicKey, error) {
+	if name == ssh.Ed25519Name {
+		pub, err := ssh.Ed25519PublicKeyFromBlob(blob)
+		if err != nil {
+			return nil, err
+		}
+		return &pub, nil
+	}
+	return nil, fmt.Errorf("unsupported key type %q", name)
 }

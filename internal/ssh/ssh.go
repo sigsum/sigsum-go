@@ -48,6 +48,14 @@ func serializeString[T bytesOrString](s T) []byte {
 	return buffer
 }
 
+// Serializes a pair, typically key type followed by key or signature blob.
+func serializePair(name string, blob []byte) []byte {
+	return bytes.Join([][]byte{
+		serializeString(name),
+		serializeString(blob[:]),
+	}, nil)
+}
+
 func readBytes(r io.Reader, size int) ([]byte, error) {
 	buf := make([]byte, size)
 	if _, err := io.ReadFull(r, buf); err != nil {
@@ -73,13 +81,6 @@ func readString(r io.Reader) ([]byte, error) {
 		return nil, fmt.Errorf("length %d exceeds max %d", len, readStringMaxSize)
 	}
 	return readBytes(r, int(len))
-}
-
-func readStringOfLength(r io.Reader, len int) ([]byte, error) {
-	if err := readSkip(r, serializeUint32(uint32(len))); err != nil {
-		return nil, fmt.Errorf("expected length %d: %w", len, err)
-	}
-	return readBytes(r, len)
 }
 
 // Reads and skips raw prefix.

@@ -92,7 +92,8 @@ Options:
 		if err != nil {
 			log.Fatalf("Generating key failed: %v\n", err)
 		}
-		writeKeyFiles(settings.outputFile, &pub, signer)
+		priv := signer.Private()
+		writeKeyFiles(settings.outputFile, &pub, &priv)
 	case "verify":
 		var settings VerifySettings
 		settings.parse(os.Args)
@@ -366,9 +367,9 @@ func withOutput(outputFile string, mode os.FileMode, f func(io.Writer) error) {
 	}
 }
 
-func writeKeyFiles(outputFile string, pub *crypto.Ed25519PublicKey, signer *crypto.Ed25519Signer) {
+func writeKeyFiles(outputFile string, pub *crypto.Ed25519PublicKey, priv *crypto.Ed25519PrivateKey) {
 	withOutput(outputFile, 0600, func(f io.Writer) error {
-		return ssh.WritePrivateKeyFile(f, signer)
+		return ssh.WriteEd25519PrivateKeyFile(f, pub, priv)
 	})
 	if len(outputFile) > 0 {
 		// Openssh insists that also public key files have

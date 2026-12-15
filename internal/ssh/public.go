@@ -1,31 +1,22 @@
 package ssh
 
 import (
-	"bytes"
 	"encoding/base64"
 	"fmt"
 	"io"
 	"strings"
-
-	"sigsum.org/sigsum-go/v2/pkg/crypto"
 )
 
-func serializeEd25519PublicKey(pub *crypto.Ed25519PublicKey) []byte {
-	return bytes.Join([][]byte{
-		serializeString("ssh-ed25519"),
-		serializeString(pub[:])},
-		nil)
-}
-
-func readEd25519PublicKey(r io.Reader) (crypto.Ed25519PublicKey, error) {
-	if err := readSkip(r, serializeString("ssh-ed25519")); err != nil {
-		return crypto.Ed25519PublicKey{}, fmt.Errorf("invalid public key blob prefix: %v", err)
-	}
-	pub, err := readStringOfLength(r, crypto.Ed25519PublicKeySize)
+func readPublicKey(r io.Reader) (string, []byte, error) {
+	name, err := readString(r)
 	if err != nil {
-		return crypto.Ed25519PublicKey{}, fmt.Errorf("invalid public key: %v", err)
+		return "", nil, err
 	}
-	return crypto.Ed25519PublicKey(pub), nil
+	blob, err := readString(r)
+	if err != nil {
+		return "", nil, err
+	}
+	return string(name), blob, nil
 }
 
 // This function checks for policy name option on the form
@@ -56,37 +47,43 @@ func getPolicy(field string) (string, error) {
 }
 
 // Returns public key and policy name, in case a "sigsum-policy=" option is found
-func ParsePublicKey(asciiKey string) (crypto.PublicKey, string, error) {
+func ParsePublicKey(asciiKey string) (string, []byte, string, error) {
 	// Split into fields, recognizing exclusively ascii space and TAB
 	fields := strings.FieldsFunc(asciiKey, func(c rune) bool {
 		return c == ' ' || c == '\t'
 	})
 	if len(fields) < 2 {
-		return nil, "", fmt.Errorf("invalid public key, splitting line failed")
+		return "", nil, "", fmt.Errorf("invalid public key, splitting line failed")
 	}
 	policyName, err := getPolicy(fields[0])
 	if err != nil {
-		return nil, "", err
+		return "", nil, "", err
 	}
 	if policyName != "" {
 		fields = fields[1:]
 		if len(fields) < 2 {
-			return nil, "", fmt.Errorf("invalid public key after stripping policy")
+			return "", nil, "", fmt.Errorf("invalid public key after stripping policy")
 		}
 	}
-	if fields[0] != "ssh-ed25519" {
-		return nil, "", fmt.Errorf("unsupported public key type: %v", fields[0])
-	}
+	name := fields[0]
 	blob, err := base64.StdEncoding.DecodeString(fields[1])
 	if err != nil {
-		return nil, "", err
+		return "", nil, "", err
 	}
-	pubkey, err := parseBytes(blob, nil, readEd25519PublicKey)
-	return &pubkey, policyName, err
+	pubkeyBlob, err := parseBytes(blob, nil, func(r io.Reader) ([]byte, error) {
+		innerName, blob, err := readPublicKey(r)
+		if err != nil {
+			return nil, err
+		}
+		if name != innerName {
+			return nil, fmt.Errorf("inconsistent public key type, outer name %q, inner name %q", name, innerName)
+		}
+		return blob, nil
+	})
+	return name, pubkeyBlob, policyName, err
 }
 
-func FormatEd25519PublicKey(pub *crypto.Ed25519PublicKey) string {
-	return "ssh-ed25519 " +
-		base64.StdEncoding.EncodeToString(serializeEd25519PublicKey(pub)) +
-		" sigsum key\n"
+func formatPublicKey(name string, blob []byte) string {
+	return fmt.Sprintf("%s %s %s\n", name,
+		base64.StdEncoding.EncodeToString(serializePair(name, blob)), "sigsum key")
 }

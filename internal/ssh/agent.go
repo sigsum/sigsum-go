@@ -23,7 +23,8 @@ type Connection struct {
 }
 
 type Signer struct {
-	publicKey crypto.Ed25519PublicKey
+	name      string
+	publicKey crypto.PublicKey
 	conn      *Connection
 }
 
@@ -63,10 +64,10 @@ func (c *Connection) request(msg []byte) ([]byte, error) {
 	return buffer, nil
 }
 
-func (c Connection) SignEd25519(publicKey *crypto.Ed25519PublicKey, msg []byte) (crypto.Signature, error) {
+func (c Connection) Sign(name string, pubBlob []byte, msg []byte) (crypto.Signature, error) {
 	buffer, err := c.request(bytes.Join([][]byte{
 		[]byte{sshAgentSignRequest},
-		serializeString(serializeEd25519PublicKey(publicKey)),
+		serializeString(serializePair(name, pubBlob)),
 		serializeString(msg),
 		serializeUint32(0), // flags
 	}, nil))
@@ -78,31 +79,37 @@ func (c Connection) SignEd25519(publicKey *crypto.Ed25519PublicKey, msg []byte) 
 	case sshAgentFailure:
 		return nil, fmt.Errorf("ssh-agent refused signature request")
 	case sshAgentSignResponse:
-		return parseBytes(body, nil, readSignature)
+		return parseBytes(body, nil, func(r io.Reader) (crypto.Signature, error) {
+			return readSignature(r, name)
+		})
 	default:
 		return nil, fmt.Errorf("unexpected ssh-agent response, type %d", msgType)
 	}
 }
 
-func (c Connection) NewSigner(publicKey *crypto.Ed25519PublicKey) (*Signer, error) {
+func (c Connection) NewSigner(name string, publicKey crypto.PublicKey) (*Signer, error) {
 	// TODO: Use SSH_AGENTC_REQUEST_IDENIFIER to list public keys,
 	// and fail if given key is not on the list.
-	return &Signer{publicKey: *publicKey, conn: &c}, nil
+	return &Signer{name: name, publicKey: publicKey, conn: &c}, nil
 }
 
 func (s *Signer) Sign(message []byte) (crypto.Signature, error) {
-	return s.conn.SignEd25519(&s.publicKey, message)
+	return s.conn.Sign(s.name, s.publicKey.Bytes(), message)
 }
 
 func (s *Signer) Public() crypto.PublicKey {
-	return &s.publicKey
+	return s.publicKey
 }
 
-func readSignature(r io.Reader) (crypto.Signature, error) {
-	if err := readSkip(r, bytes.Join([][]byte{
-		serializeUint32(83), // length of signature
-		serializeString("ssh-ed25519")}, nil)); err != nil {
-		return nil, fmt.Errorf("invalid signature blob: %v", err)
+func readSignature(r io.Reader, name string) (crypto.Signature, error) {
+	s, err := readString(r)
+	if err != nil {
+		return nil, err
 	}
-	return readStringOfLength(r, crypto.Ed25519SignatureSize)
+	return parseBytes(s, nil, func(r io.Reader) (crypto.Signature, error) {
+		if err := readSkip(r, serializeString(name)); err != nil {
+			return nil, err
+		}
+		return readString(r)
+	})
 }

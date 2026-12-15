@@ -2,13 +2,10 @@ package ssh
 
 import (
 	"bytes"
-	"crypto/rand"
 	"encoding/pem"
 	"errors"
 	"fmt"
 	"io"
-
-	"sigsum.org/sigsum-go/v2/pkg/crypto"
 )
 
 // For documentation of the openssh private key format, see
@@ -34,29 +31,9 @@ var (
 )
 
 // Deterministic variant with nonce input, for unit testing.
-func writePrivateKeyFile(w io.Writer, signer *crypto.Ed25519Signer, nonce [4]byte) error {
-	pub := signer.Ed25519Public()
-	priv := signer.Private()
-
-	pubBlob := serializeEd25519PublicKey(&pub)
-
-	blob := bytes.Join([][]byte{
-		// Prefix + first copy of public key
-		opensshPrivateKeyPrefix, serializeString(pubBlob),
-
-		// Followed by the data that could be encrypted, but isn't in our case.
-		// Length of below data.
-		serializeUint32(136),
-
-		// Size of above is
-		//   8 (nonce)
-		//  51 (public part)
-		//  68 (private part)
-		//   4 (comment)
-		//   5 (padding)
-		// ----
-		// 136 (sum)
-
+func writePrivateKeyFile(w io.Writer, name string, pub, priv []byte, nonce [4]byte) error {
+	pubBlob := serializePair(name, pub)
+	inner := bytes.Join([][]byte{
 		// Add nonce twice, presumably to check for correct decryption
 		nonce[:], nonce[:],
 
@@ -65,40 +42,42 @@ func writePrivateKeyFile(w io.Writer, signer *crypto.Ed25519Signer, nonce [4]byt
 
 		// Finally, the ssh secret key, which includes the raw public
 		// key once more.
-		serializeUint32(64), // Length of private + public key
-		priv[:],
-		pub[:],
+		serializeString(bytes.Join([][]byte{priv, pub}, nil)),
 		// Empty comment.
 		serializeUint32(0),
-		// Padding
-		{1, 2, 3, 4, 5},
 	}, nil)
+
+	blob := bytes.Join([][]byte{
+		// Prefix + first copy of public key
+		opensshPrivateKeyPrefix, serializeString(pubBlob),
+		serializeString(padBlob(inner, 8)),
+	}, nil)
+
 	return pem.Encode(w, &pem.Block{Type: pemPrivateKeyTag, Bytes: blob})
 }
 
-func WritePrivateKeyFile(w io.Writer, signer *crypto.Ed25519Signer) error {
-	var nonce [4]byte
-	_, err := rand.Read(nonce[:])
-	if err != nil {
-		return err
-	}
-
-	return writePrivateKeyFile(w, signer, nonce)
-}
-
-func ParsePrivateKeyFile(ascii []byte) (crypto.Ed25519PublicKey, *crypto.Ed25519Signer, error) {
+// Returns algorithm name and raw blobs for public key and private key.
+func ParsePrivateKeyFile(ascii []byte) (string, []byte, []byte, error) {
 	data, err := parsePrivateKeyFile(ascii)
 	if err != nil {
-		return crypto.Ed25519PublicKey{}, nil, err
+		return "", nil, nil, err
 	}
 
 	keys, err := parseBytes(data.privateKeyBlob, opensshPrivateKeyPadding, func(r io.Reader) (*keyPair, error) {
 		return readPrivateKeyInner(r, data.publicKeyBlob)
 	})
 	if err != nil {
-		return crypto.Ed25519PublicKey{}, nil, err
+		return "", nil, nil, err
 	}
-	return keys.pub, keys.priv, nil
+	return keys.name, keys.pub, keys.priv, nil
+}
+
+func padBlob(blob []byte, blockSize int) []byte {
+	if blockSize < 2 {
+		return nil
+	}
+	padLen := blockSize - 1 - ((len(blob) + blockSize - 1) % blockSize)
+	return append(blob, opensshPrivateKeyPadding[:padLen]...)
 }
 
 type privateKeyData struct {
@@ -134,14 +113,21 @@ func parsePrivateKeyFile(ascii []byte) (*privateKeyData, error) {
 }
 
 type keyPair struct {
-	pub  crypto.Ed25519PublicKey
-	priv *crypto.Ed25519Signer
+	name string
+	pub  []byte
+	priv []byte
 }
 
 // readPrivateKeyInner reads the inner private key data, i.e. the
 // section that is potentially encrypted.
 func readPrivateKeyInner(r io.Reader, publicKeyBlob []byte) (*keyPair, error) {
-	publicKey, err := parseBytes(publicKeyBlob, nil, readEd25519PublicKey)
+	pair, err := parseBytes(publicKeyBlob, nil, func(r io.Reader) (*keyPair, error) {
+		name, pub, err := readPublicKey(r)
+		if err != nil {
+			return nil, err
+		}
+		return &keyPair{name: name, pub: pub}, nil
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -162,20 +148,18 @@ func readPrivateKeyInner(r io.Reader, publicKeyBlob []byte) (*keyPair, error) {
 		return nil, fmt.Errorf("invalid private key, inconsistent public key: %v", err)
 	}
 	// The keys blob consists of the private key + public key.
-	keys, err := readStringOfLength(r, crypto.Ed25519PrivateKeySize+crypto.Ed25519PublicKeySize)
+	keys, err := readString(r)
 	if err != nil {
 		return nil, fmt.Errorf("invalid private key, private key missing: %v", err)
 	}
-	if !bytes.Equal(publicKey[:], keys[crypto.Ed25519PrivateKeySize:]) {
+	var ok bool
+	pair.priv, ok = bytes.CutSuffix(keys, pair.pub)
+	if !ok {
 		return nil, fmt.Errorf("inconsistent public key")
 	}
 	_, err = readString(r)
 	if err != nil {
 		return nil, fmt.Errorf("comment string missing")
 	}
-
-	priv := crypto.Ed25519PrivateKey(keys[:crypto.Ed25519PrivateKeySize])
-	return &keyPair{
-		pub: publicKey, priv: crypto.NewEd25519Signer(&priv),
-	}, nil
+	return pair, nil
 }
