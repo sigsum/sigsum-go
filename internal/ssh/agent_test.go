@@ -112,7 +112,7 @@ func TestSignEd25519(t *testing.T) {
 	mockConn := mockConnection{readBuf: response, writeBuf: []byte{}}
 	c := Connection{&mockConn}
 
-	resp, err := c.SignEd25519(&publicKey, msg)
+	resp, err := c.Sign(Ed25519Name, publicKey[:], msg)
 	if err != nil {
 		t.Errorf("SignEd25519 failed: %v", err)
 	} else if !bytes.Equal(resp, signature) {
@@ -137,12 +137,13 @@ func TestSignEd25519Fail(t *testing.T) {
 		{"top parse failure", h("00000000"), "unexpected length"},
 		{"unexpected type", h("000000010f"), "unexpected ssh-agent response"},
 		// Contains algorithm "ssh-ed25518"
-		{"signature parse failure", h("000000580e000000530000000b7373682d656432353531380000004084443b7c0c7fef71eaed5acd742c6cf765b4f2af4cf901adaad0b56dccbe72f42cafe3d3649a352173b7ac38a6f702050b71f5a6212c6d5a26053daca445db0a"), "invalid signature blob"},
+		{"signature parse failure", h("000000580e000000530000000b7373682d656432353531380000004084443b7c0c7fef71eaed5acd742c6cf765b4f2af4cf901adaad0b56dccbe72f42cafe3d3649a352173b7ac38a6f702050b71f5a6212c6d5a26053daca445db0a"), "unexpected data"},
 	} {
 		mockConn := mockConnection{readBuf: table.wireResponse, writeBuf: []byte{}}
 		c := Connection{&mockConn}
 
-		signature, err := c.SignEd25519(&crypto.Ed25519PublicKey{}, []byte("msg"))
+		pubKey := crypto.Ed25519PublicKey{}
+		signature, err := c.Sign(Ed25519Name, pubKey[:], []byte("msg"))
 		if err == nil {
 			t.Errorf("%q: unexpected success, got signature %x\n", table.desc, signature)
 		} else if !strings.Contains(err.Error(), table.expError) {
