@@ -131,7 +131,7 @@ func TestInclusionValid(t *testing.T) {
 
 	r := rand.New(rand.NewSource(17))
 
-	for i := 0; i < len(hashes); i++ {
+	for i := range hashes {
 		for n := i + 1; n <= len(hashes); n++ {
 			proof, err := tree.ProveInclusion(uint64(i), uint64(n))
 			if err != nil {
@@ -265,7 +265,7 @@ func mustHashFromHex(t *testing.T, hex string) crypto.Hash {
 
 func newLeaves(n int) []crypto.Hash {
 	hashes := make([]crypto.Hash, n)
-	for i := 0; i < n; i++ {
+	for i := range n {
 		var blob [8]byte
 		binary.BigEndian.PutUint64(blob[:], uint64(i))
 		hashes[i] = HashLeafNode(blob[:])

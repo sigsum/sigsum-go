@@ -7,7 +7,7 @@ import (
 	"sigsum.org/sigsum-go/v2/pkg/crypto"
 )
 
-func writeItem(w io.Writer, item interface{}) error {
+func writeItem(w io.Writer, item any) error {
 	switch item := item.(type) {
 	case []byte:
 		_, err := fmt.Fprintf(w, "%x", item)
@@ -23,7 +23,7 @@ func writeItem(w io.Writer, item interface{}) error {
 	}
 }
 
-func WriteLine(w io.Writer, key string, first interface{}, rest ...interface{}) error {
+func WriteLine(w io.Writer, key string, first any, rest ...any) error {
 	_, err := fmt.Fprintf(w, "%s=", key)
 	if err != nil {
 		return err

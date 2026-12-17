@@ -122,11 +122,11 @@ Options:
 		var domain *string
 		var signatureHex string
 
-		if colon := strings.Index(input, ":"); colon >= 0 {
-			if !strings.EqualFold(input[:colon], token.HeaderName) {
+		if before, after, ok := strings.Cut(input, ":"); ok {
+			if !strings.EqualFold(before, token.HeaderName) {
 				log.Fatalf("Invalid header, expected a %s:-line", token.HeaderName)
 			}
-			headerValue := strings.TrimLeft(input[colon+1:], " \t")
+			headerValue := strings.TrimLeft(after, " \t")
 			parts := strings.Split(headerValue, " ")
 			if len(parts) != 2 {
 				log.Fatalf("Invalid Sigsum-Token value: %q", headerValue)

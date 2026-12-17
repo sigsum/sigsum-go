@@ -269,7 +269,7 @@ quorum G
 		if err == nil {
 			t.Errorf("%s: invalid config not rejected", table.desc)
 		} else {
-			if strings.Index(err.Error(), table.err) < 0 {
+			if !strings.Contains(err.Error(), table.err) {
 				t.Errorf("%s: expected error containing %q: %v",
 					table.desc, table.err, err)
 			}

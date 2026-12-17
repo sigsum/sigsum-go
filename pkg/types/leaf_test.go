@@ -335,7 +335,7 @@ func newHashBufferInc(t *testing.T) crypto.Hash {
 	t.Helper()
 
 	var buf crypto.Hash
-	for i := 0; i < len(buf); i++ {
+	for i := range len(buf) {
 		buf[i] = byte(i)
 	}
 	return buf
@@ -345,7 +345,7 @@ func newSigBufferInc(t *testing.T) crypto.Ed25519Signature {
 	t.Helper()
 
 	var buf crypto.Ed25519Signature
-	for i := 0; i < len(buf); i++ {
+	for i := range len(buf) {
 		buf[i] = byte(i)
 	}
 	return buf
@@ -355,7 +355,7 @@ func newPubBufferInc(t *testing.T) crypto.Ed25519PublicKey {
 	t.Helper()
 
 	var buf crypto.Ed25519PublicKey
-	for i := 0; i < len(buf); i++ {
+	for i := range len(buf) {
 		buf[i] = byte(i)
 	}
 	return buf

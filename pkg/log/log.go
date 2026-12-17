@@ -77,30 +77,30 @@ func isEnabled(lv level) bool {
 	return level(atomic.LoadInt32(&currentLevel)) <= lv
 }
 
-func Debug(format string, v ...interface{}) {
+func Debug(format string, v ...any) {
 	if isEnabled(DebugLevel) {
 		log.Printf("["+tagDebug+"] "+format, v...)
 	}
 }
 
-func Info(format string, v ...interface{}) {
+func Info(format string, v ...any) {
 	if isEnabled(InfoLevel) {
 		log.Printf("["+tagInfo+"] "+format, v...)
 	}
 }
 
-func Warning(format string, v ...interface{}) {
+func Warning(format string, v ...any) {
 	if isEnabled(WarningLevel) {
 		log.Printf("["+tagWarning+"] "+format, v...)
 	}
 }
 
-func Error(format string, v ...interface{}) {
+func Error(format string, v ...any) {
 	if isEnabled(ErrorLevel) {
 		log.Printf("["+tagError+"] "+format, v...)
 	}
 }
 
-func Fatal(format string, v ...interface{}) {
+func Fatal(format string, v ...any) {
 	log.Fatalf("["+tagFatal+"] "+format, v...)
 }

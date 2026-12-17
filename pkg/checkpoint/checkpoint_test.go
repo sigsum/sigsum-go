@@ -348,7 +348,7 @@ func newHashBufferInc(t *testing.T) crypto.Hash {
 	t.Helper()
 
 	var buf crypto.Hash
-	for i := 0; i < len(buf); i++ {
+	for i := range len(buf) {
 		buf[i] = byte(i)
 	}
 	return buf
