@@ -7,6 +7,7 @@ import (
 	"encoding/binary"
 	"math/bits"
 	"math/rand"
+
 	"sigsum.org/sigsum-go/v2/pkg/crypto"
 )
 
@@ -131,14 +132,14 @@ func TestInclusionValid(t *testing.T) {
 
 	r := rand.New(rand.NewSource(17))
 
-	for i := 0; i < len(hashes); i++ {
+	for i, leaf := range hashes {
 		for n := i + 1; n <= len(hashes); n++ {
 			proof, err := tree.ProveInclusion(uint64(i), uint64(n))
 			if err != nil {
 				t.Fatalf("ProveInclusion %d, %d failed: %v", i, n, err)
 			}
-			leaf := hashes[i]
-			if err := VerifyInclusion(&leaf, uint64(i),
+			leafCopy := leaf // will be mutated during this loop iteration
+			if err := VerifyInclusion(&leafCopy, uint64(i),
 				&TreeHead{Size: uint64(n), RootHash: rootHashes[n-1]}, proof); err != nil {
 				t.Errorf("inclusion proof not valid, i %d, n %d: %v\n  proof: %x\n",
 					i, n, err, proof)
@@ -148,9 +149,9 @@ func TestInclusionValid(t *testing.T) {
 			if hashToFlip > 0 {
 				proof[hashToFlip-1][bitToFlip/8] ^= 1 << (bitToFlip % 8)
 			} else {
-				leaf[bitToFlip/8] ^= 1 << (bitToFlip % 8)
+				leafCopy[bitToFlip/8] ^= 1 << (bitToFlip % 8)
 			}
-			if err := VerifyInclusion(&leaf, uint64(i), &TreeHead{Size: uint64(n), RootHash: rootHashes[n-1]}, proof); err == nil {
+			if err := VerifyInclusion(&leafCopy, uint64(i), &TreeHead{Size: uint64(n), RootHash: rootHashes[n-1]}, proof); err == nil {
 				t.Errorf("inclusion proof should have failed, i %d, n %d: flipped bit %d of hash %d\n",
 					i, n, bitToFlip, hashToFlip)
 			}
@@ -265,7 +266,7 @@ func mustHashFromHex(t *testing.T, hex string) crypto.Hash {
 
 func newLeaves(n int) []crypto.Hash {
 	hashes := make([]crypto.Hash, n)
-	for i := 0; i < n; i++ {
+	for i := range n {
 		var blob [8]byte
 		binary.BigEndian.PutUint64(blob[:], uint64(i))
 		hashes[i] = HashLeafNode(blob[:])

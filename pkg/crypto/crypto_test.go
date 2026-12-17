@@ -9,7 +9,7 @@ import (
 
 func incBytes(n int) []byte {
 	b := make([]byte, n)
-	for i := 0; i < len(b); i++ {
+	for i := range b {
 		b[i] = byte(i)
 	}
 	return b

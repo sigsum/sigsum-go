@@ -89,8 +89,7 @@ func NewError(statusCode int, err error) *Error {
 }
 
 func ErrorStatusCode(err error) int {
-	var apiError *Error
-	if errors.As(err, &apiError) {
+	if apiError, ok := errors.AsType[*Error](err); ok {
 		return apiError.StatusCode()
 	}
 	return http.StatusInternalServerError
@@ -101,8 +100,7 @@ func ErrorStatusCode(err error) int {
 func ErrorConflictOldSize(err error) (uint64, bool) {
 	var apiError *Error
 	if errors.As(err, &apiError) && apiError.statusCode == http.StatusConflict {
-		var oldSizeError *errorWithOldSize
-		if errors.As(apiError.err, &oldSizeError) {
+		if oldSizeError, ok := errors.AsType[*errorWithOldSize](apiError.err); ok {
 			return oldSizeError.oldSize, true
 		}
 	}

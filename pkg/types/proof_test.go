@@ -132,14 +132,14 @@ func TestConsistencyProofToBase64(t *testing.T) {
 func TestConsistencyProofParseBase64(t *testing.T) {
 	makeInput := func(size int) io.Reader {
 		buf := bytes.Buffer{}
-		for i := 0; i < size; i++ {
+		for i := range size {
 			fmt.Fprintf(&buf, "%cAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\n", 'A'+(i%26))
 		}
 		return &buf
 	}
 	makePath := func(size int) []crypto.Hash {
 		var path []crypto.Hash
-		for i := 0; i < size; i++ {
+		for i := range size {
 			path = append(path, crypto.Hash{byte((i % 26) << 2)})
 		}
 		return path
