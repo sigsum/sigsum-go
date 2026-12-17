@@ -1,4 +1,7 @@
-image: git.glasklar.is:5050/glasklar/infra/containers/golang:1.27
+image:
+  name: git.glasklar.is:5050/glasklar/infra/containers/golang:1.27
+  # "newer" would be nice, but doesn't seem available (though podman has it)
+  pull_policy: always
 
 before_script:
   - apt-get update
