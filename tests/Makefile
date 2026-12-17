@@ -1,5 +1,5 @@
 TESTS = ssh-agent-test \
-	sign-verify-test sign-agent-test \
+	sigsum-key-ed25519-test sigsum-key-mldsa44-test sign-agent-test \
 	keyhash-test keyhex-test key-vkey-test \
 	help-msg-test version-msg-test \
 	token-record-test token-create-raw-test token-create-header-test \

@@ -27,7 +27,7 @@ var (
 		serializeString("none"), serializeString("none"),
 		serializeUint32(0), serializeUint32(1), // empty kdf, and #keys = 1
 	}, nil)
-	opensshPrivateKeyPadding = []byte{1, 2, 3, 4, 5, 6, 7}
+	opensshPrivateKeyPadding = []byte{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15}
 )
 
 // Deterministic variant with nonce input, for unit testing.

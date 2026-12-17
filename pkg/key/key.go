@@ -39,8 +39,7 @@ func ParseEd25519PublicKey(ascii string) (*crypto.Ed25519PublicKey, error) {
 	if name != ssh.Ed25519Name {
 		return nil, fmt.Errorf("unexpected public key type %q", name)
 	}
-	pub, err := ssh.Ed25519PublicKeyFromBlob(blob)
-	return &pub, err
+	return ssh.Ed25519PublicKeyFromBlob(blob)
 }
 
 // Supports two formats:
@@ -76,11 +75,16 @@ func ParsePrivateKey(ascii string) (crypto.Signer, string, error) {
 		signer, err := crypto.Ed25519SignerFromHex(ascii)
 		return signer, policyName, err
 	}
-	if name == ssh.Ed25519Name {
+	switch name {
+	case ssh.Ed25519Name:
 		signer, err := ssh.Ed25519SignerFromBlob(priv)
 		return signer, "", err
+	case ssh.MLDSA44Name:
+		signer, err := ssh.MLDSA44SignerFromBlob(priv)
+		return signer, "", err
+	default:
+		return nil, "", fmt.Errorf("unsupported key type %q", name)
 	}
-	return nil, "", fmt.Errorf("unsupported key type %q", name)
 }
 
 func ReadPublicKeyFile(fileName string) (crypto.PublicKey, error) {
@@ -226,12 +230,12 @@ func ReadPrivateKeyFile(fileName string) (crypto.Signer, error) {
 }
 
 func blobToPublic(name string, blob []byte) (crypto.PublicKey, error) {
-	if name == ssh.Ed25519Name {
-		pub, err := ssh.Ed25519PublicKeyFromBlob(blob)
-		if err != nil {
-			return nil, err
-		}
-		return &pub, nil
+	switch name {
+	case ssh.Ed25519Name:
+		return ssh.Ed25519PublicKeyFromBlob(blob)
+	case ssh.MLDSA44Name:
+		return ssh.MLDSA44PublicKeyFromBlob(blob)
+	default:
+		return nil, fmt.Errorf("unsupported key type %q", name)
 	}
-	return nil, fmt.Errorf("unsupported key type %q", name)
 }
