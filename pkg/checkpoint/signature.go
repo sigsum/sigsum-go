@@ -44,7 +44,7 @@ func writeNoteSignature(w io.Writer, keyName string, keyId KeyId, signature []by
 
 // Input is a single signature line, with no trailing newline
 // character. Returns key name, key id and base64-decoded signature blob.
-func parseNoteSignature(line string, signatureSize int) (string, KeyId, []byte, error) {
+func parseNoteSignature(line string) (string, KeyId, []byte, error) {
 	fields := strings.Split(line, " ")
 	if len(fields) != 3 || fields[0] != "\u2014" {
 		return "", KeyId{}, nil, fmt.Errorf("invalid signature line %q", line)
@@ -53,8 +53,8 @@ func parseNoteSignature(line string, signatureSize int) (string, KeyId, []byte, 
 	if err != nil {
 		return "", KeyId{}, nil, err
 	}
-	if len(blob) != 4+signatureSize {
-		return "", KeyId{}, nil, ErrUnwantedSignature
+	if len(blob) <= 4 {
+		return "", KeyId{}, nil, fmt.Errorf("invalid signature line %q", line)
 	}
 	return fields[1], KeyId(blob[:4]), blob[4:], nil
 }
@@ -69,11 +69,11 @@ func WriteEd25519Signature(w io.Writer, origin string, keyId KeyId, signature *c
 // signature. If line is syntactically valid but doesn't match these
 // requirements, ErrUnwantedSignature is returned.
 func ParseEd25519SignatureLine(line, keyName string) (KeyId, crypto.Ed25519Signature, error) {
-	name, keyId, blob, err := parseNoteSignature(line, crypto.Ed25519SignatureSize)
+	name, keyId, blob, err := parseNoteSignature(line)
 	if err != nil {
 		return KeyId{}, crypto.Ed25519Signature{}, err
 	}
-	if name != keyName {
+	if len(blob) != crypto.Ed25519SignatureSize || name != keyName {
 		return KeyId{}, crypto.Ed25519Signature{}, ErrUnwantedSignature
 	}
 

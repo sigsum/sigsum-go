@@ -164,24 +164,24 @@ func (w *witness) AddCheckpoint(_ context.Context, req requests.AddCheckpoint) (
 	if err := req.Checkpoint.Verify(&w.logPub); err != nil {
 		return nil, api.ErrForbidden.WithError(err)
 	}
-	cs, err := w.state.Update(&types.SignedTreeHead{
-		TreeHead:  req.Checkpoint.TreeHead,
-		Signature: req.Checkpoint.Signature,
-	}, req.OldSize, &req.Proof, &w.keyHash,
-		func() (checkpoint.Cosignature, error) {
-			return req.Checkpoint.Cosign(w.signer, uint64(time.Now().Unix()))
+	csl, err := w.state.Update(&req.Checkpoint,
+		req.OldSize, &req.Proof, &w.keyHash,
+		func() (checkpoint.CosignatureLine, error) {
+			cs, err := req.Checkpoint.Cosign(w.signer, uint64(time.Now().Unix()))
+			if err != nil {
+				return checkpoint.CosignatureLine{}, err
+			}
+			return checkpoint.CosignatureLine{
+				KeyName:     w.keyName,
+				KeyId:       w.keyId,
+				Cosignature: cs,
+			}, nil
 		})
 
 	if err != nil {
 		return nil, err
 	}
-	return []checkpoint.CosignatureLine{
-		checkpoint.CosignatureLine{
-			KeyName:     w.keyName,
-			KeyId:       w.keyId,
-			Cosignature: cs,
-		},
-	}, nil
+	return []checkpoint.CosignatureLine{csl}, nil
 }
 
 type state struct {
@@ -203,28 +203,24 @@ func (s *state) Load(pub, logPub *crypto.Ed25519PublicKey) error {
 	}
 	defer f.Close()
 
-	var cth types.CosignedTreeHead
-	if err := cth.FromASCII(f); err != nil {
+	var cp checkpoint.Checkpoint
+	if err := cp.FromASCII(f); err != nil {
 		return err
 	}
-	if !cth.Verify(logPub) {
-		return fmt.Errorf("Invalid log signature on stored tree head")
+	if err := cp.Verify(logPub); err != nil {
+		return fmt.Errorf("Invalid log signature on stored checkpoint: %v", err)
 	}
 
-	cs, ok := cth.Cosignatures[pub.Hash()]
-	if !ok {
-		return fmt.Errorf("No matching cosignature on stored tree head")
+	if _, err := cp.VerifyCosignatureByKey(pub); err != nil {
+		return fmt.Errorf("No valid cosignature on stored checkpoint: %v", err)
 	}
-	if !cs.Verify(pub, types.SigsumCheckpointOrigin(logPub), &cth.TreeHead) {
-		return fmt.Errorf("Invalid cosignature on stored tree head")
-	}
-	s.th = cth.SignedTreeHead.TreeHead
+	s.th = cp.TreeHead
 	return nil
 }
 
 // Must be called with lock held.
-func (s *state) Store(cth *types.CosignedTreeHead) error {
-	if cth.Size < s.th.Size {
+func (s *state) Store(cp *checkpoint.Checkpoint) error {
+	if cp.Size < s.th.Size {
 		// TODO: Panic?
 		return fmt.Errorf("cosigning an old tree, internal error")
 	}
@@ -234,7 +230,7 @@ func (s *state) Store(cth *types.CosignedTreeHead) error {
 	}
 	defer f.Close()
 
-	if err := cth.ToASCII(f); err != nil {
+	if err := cp.ToASCII(f); err != nil {
 		return err
 	}
 	// Atomically replace old file with new.
@@ -242,32 +238,31 @@ func (s *state) Store(cth *types.CosignedTreeHead) error {
 }
 
 // On success, returns stored cosignature. On failure, returns HTTP status code and error.
-func (s *state) Update(sth *types.SignedTreeHead, oldSize uint64, proof *types.ConsistencyProof, keyHash *crypto.Hash,
-	cosign func() (checkpoint.Cosignature, error)) (checkpoint.Cosignature, error) {
+func (s *state) Update(cp *checkpoint.Checkpoint, oldSize uint64, proof *types.ConsistencyProof, keyHash *crypto.Hash,
+	cosign func() (checkpoint.CosignatureLine, error)) (checkpoint.CosignatureLine, error) {
 
 	s.m.Lock()
 	defer s.m.Unlock()
 
 	if s.th.Size != oldSize {
-		return checkpoint.Cosignature{}, api.ErrConflict.WithOldSize(s.th.Size)
+		return checkpoint.CosignatureLine{}, api.ErrConflict.WithOldSize(s.th.Size)
 	}
 
-	if err := proof.Verify(&s.th, &sth.TreeHead); err != nil {
-		return checkpoint.Cosignature{}, api.ErrUnprocessableEntity
+	if err := proof.Verify(&s.th, &cp.TreeHead); err != nil {
+		return checkpoint.CosignatureLine{}, api.ErrUnprocessableEntity
 	}
 
-	cs, err := cosign()
+	csl, err := cosign()
 	if err != nil {
-		return checkpoint.Cosignature{}, err
+		return checkpoint.CosignatureLine{}, err
 	}
-	cth := types.CosignedTreeHead{
-		SignedTreeHead: *sth,
-		Cosignatures:   map[crypto.Hash]checkpoint.Cosignature{*keyHash: cs},
-	}
-	if err := s.Store(&cth); err != nil {
-		return checkpoint.Cosignature{}, err
-	}
-	s.th = sth.TreeHead
+	ccp := *cp
+	ccp.Cosignatures = []checkpoint.CosignatureLine{csl}
 
-	return cs, nil
+	if err := s.Store(&ccp); err != nil {
+		return checkpoint.CosignatureLine{}, err
+	}
+	s.th = cp.TreeHead
+
+	return csl, nil
 }

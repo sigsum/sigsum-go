@@ -46,6 +46,16 @@ func (csl *CosignatureLine) ToASCII(w io.Writer) error {
 		csl.KeyName, csl.KeyId, bytes.Join([][]byte{timestamp[:], csl.Signature[:]}, nil))
 }
 
+func cosignatureFromBlob(blob []byte) (Cosignature, bool) {
+	if len(blob) != 8+crypto.Ed25519SignatureSize {
+		return Cosignature{}, false
+	}
+	return Cosignature{
+		Timestamp: binary.BigEndian.Uint64(blob[:8]),
+		Signature: crypto.Ed25519Signature(blob[8:]),
+	}, true
+}
+
 func CosignatureLinesFromASCII(r io.Reader) ([]CosignatureLine, error) {
 	p := ascii.NewLineReader(r)
 	var res []CosignatureLine
@@ -58,21 +68,17 @@ func CosignatureLinesFromASCII(r io.Reader) ([]CosignatureLine, error) {
 		if err != nil {
 			return nil, err
 		}
-		name, keyId, blob, err := parseNoteSignature(line, 8+crypto.Ed25519SignatureSize)
+		name, keyId, blob, err := parseNoteSignature(line)
 		if err != nil {
-			if err != ErrUnwantedSignature {
-				return nil, err
-			}
-			continue
+			return nil, err
 		}
-		res = append(res, CosignatureLine{
-			KeyName: name,
-			KeyId:   keyId,
-			Cosignature: Cosignature{
-				Timestamp: binary.BigEndian.Uint64(blob[:8]),
-				Signature: crypto.Ed25519Signature(blob[8:]),
-			},
-		})
+		if cs, ok := cosignatureFromBlob(blob); ok {
+			res = append(res, CosignatureLine{
+				KeyName:     name,
+				KeyId:       keyId,
+				Cosignature: cs,
+			})
+		}
 	}
 }
 
