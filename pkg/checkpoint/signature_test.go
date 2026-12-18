@@ -63,7 +63,7 @@ func TestParseEd25519SignatureLine(t *testing.T) {
 			err: ErrUnwantedSignature,
 		},
 		{
-			in:  "— example.org/log dead",
+			in:  "— example.org/log deadbeaf",
 			err: ErrUnwantedSignature,
 		},
 		{

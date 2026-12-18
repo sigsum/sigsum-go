@@ -31,6 +31,7 @@ import (
 	"encoding/base64"
 	"fmt"
 	"io"
+	"slices"
 
 	"sigsum.org/sigsum-go/v2/pkg/ascii"
 	"sigsum.org/sigsum-go/v2/pkg/crypto"
@@ -51,9 +52,17 @@ type Checkpoint struct {
 	// Represents the log's own signature on the checkpoint, i.e.,
 	// a signature line where the key name equals the checkpoint
 	// origin.
-	Signature crypto.Ed25519Signature
-	KeyId     KeyId // The key id associated with Signature
+	Signature    crypto.Ed25519Signature
+	KeyId        KeyId // The key id associated with Signature
+	Cosignatures []CosignatureLine
+}
 
+func (cp *Checkpoint) Equal(other *Checkpoint) bool {
+	return cp.TreeHead == other.TreeHead &&
+		cp.Origin == other.Origin &&
+		cp.Signature == other.Signature &&
+		cp.KeyId == other.KeyId &&
+		slices.Equal(cp.Cosignatures, other.Cosignatures)
 }
 
 // Produces the checkpoint body, i.e., the data to be signed when
@@ -76,7 +85,15 @@ func (cp *Checkpoint) ToASCII(w io.Writer) error {
 	if _, err := fmt.Fprintf(w, "%s\n", FormatCheckpointBody(cp.Origin, &cp.TreeHead)); err != nil {
 		return err
 	}
-	return WriteEd25519Signature(w, cp.Origin, cp.KeyId, &cp.Signature)
+	if err := WriteEd25519Signature(w, cp.Origin, cp.KeyId, &cp.Signature); err != nil {
+		return err
+	}
+	for _, csl := range cp.Cosignatures {
+		if err := csl.ToASCII(w); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // The keyName identifies the signature line of interest. If keyName
@@ -128,19 +145,26 @@ func (cp *Checkpoint) parseWithKeyName(p *ascii.LineReader, keyName string) erro
 		if signatureCount > signatureLimit {
 			return fmt.Errorf("invalid checkpoint, too many signatures")
 		}
-		keyId, signature, err := ParseEd25519SignatureLine(line, keyName)
+		name, keyId, blob, err := parseNoteSignature(line)
 		if err != nil {
-			if err != ErrUnwantedSignature {
-				return fmt.Errorf("invalid signature line %d: %s", signatureCount, err)
+			return fmt.Errorf("invalid signature line %d: %s", signatureCount, err)
+		}
+		if name == keyName && len(blob) == crypto.Ed25519SignatureSize {
+			if found {
+				return fmt.Errorf("duplicate log signature on line %d: %s", signatureCount, err)
 			}
-			continue
+			cp.KeyId = keyId
+			cp.Signature = crypto.Ed25519Signature(blob)
+			found = true
+		} else if cs, ok := cosignatureFromBlob(blob); ok {
+			// Looks like a cosignature.
+			cp.Cosignatures = append(cp.Cosignatures,
+				CosignatureLine{
+					KeyName:     name,
+					KeyId:       keyId,
+					Cosignature: cs,
+				})
 		}
-		if found {
-			return fmt.Errorf("duplicate log signature on line %d: %s", signatureCount, err)
-		}
-		cp.KeyId = keyId
-		cp.Signature = signature
-		found = true
 	}
 	if !found {
 		return fmt.Errorf("invalid checkpoint, %d signature lines, but no log signature", signatureCount)
@@ -183,8 +207,8 @@ func (cp *Checkpoint) VerifyCosignature(publicKey *crypto.Ed25519PublicKey, cosi
 // Returns a verified cosignature identified by public key. The key
 // name on the signature line is ignored, except that it is used to
 // construct the key id.
-func (cp *Checkpoint) VerifyCosignatureByKey(signatures []CosignatureLine, publicKey *crypto.Ed25519PublicKey) (Cosignature, error) {
-	for _, signature := range signatures {
+func (cp *Checkpoint) VerifyCosignatureByKey(publicKey *crypto.Ed25519PublicKey) (Cosignature, error) {
+	for _, signature := range cp.Cosignatures {
 		if keyId := NewWitnessKeyId(signature.KeyName, publicKey); signature.KeyId != keyId {
 			continue
 		}
