@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/base64"
 	"fmt"
 	"io"
 	"log"
@@ -49,6 +50,7 @@ type VkeyExportSettings struct {
 	keyFile    string
 	outputFile string
 	name       string
+	selfAuth   bool
 	keyType    checkpoint.SignatureType
 }
 
@@ -159,12 +161,26 @@ the default behavior using the -k and -o options.
 		if err != nil {
 			log.Fatalf("Invalid key: %v", err)
 		}
-		name := settings.name
-		if name == "" {
-			if settings.keyType != checkpoint.SigTypeEd25519 {
-				log.Fatal("Key name (-n) option is required for cosignature/v1 keys")
+		var name string
+		if settings.selfAuth {
+			prefix := "c2sp.org/checkpoint-sa"
+			if settings.name != "" {
+				prefix = fmt.Sprintf("%s/%s", prefix, settings.name)
 			}
-			name = types.SigsumCheckpointOrigin(publicKey)
+			hash := crypto.HashBytes(bytes.Join([][]byte{
+				[]byte(prefix),
+				[]byte{0, byte(settings.keyType)},
+				publicKey[:],
+			}, nil))
+			name = fmt.Sprintf("%s/%s", prefix, base64.URLEncoding.EncodeToString(hash[:]))
+		} else {
+			name = settings.name
+			if name == "" {
+				if settings.keyType != checkpoint.SigTypeEd25519 {
+					log.Fatal("Key name (-n) option is required for cosignature/v1 keys")
+				}
+				name = types.SigsumCheckpointOrigin(publicKey)
+			}
 		}
 		nv := checkpoint.NewNoteVerifier(name, settings.keyType, publicKey)
 		withOutput(settings.outputFile, 0660, func(f io.Writer) error {
@@ -336,6 +352,8 @@ foo.example.org and example.org/bar would be two good examples.
 	set.FlagLong(&s.outputFile, "output", 'o', "Public key in vkey format", "output-file")
 	set.FlagLong(&s.name, "name", 'n', "Name of the public key", "key-name")
 	set.FlagLong(&keyType, "type", 't', "Available types: ed25519, cosignature/v1", "type")
+	set.FlagLong(&s.selfAuth, "self-auth", 0)
+
 	parseNoArgs(set, args, usage)
 	switch keyType {
 	default:
