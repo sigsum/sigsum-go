@@ -3,7 +3,6 @@ package checkpoint
 import (
 	"bytes"
 	"encoding/base64"
-	"errors"
 	"fmt"
 	"io"
 	"strings"
@@ -18,8 +17,6 @@ const (
 	SigTypeEd25519     SignatureType = 0x01
 	SigTypeCosignature SignatureType = 0x04
 )
-
-var ErrUnwantedSignature = errors.New("unwanted signature")
 
 type KeyId [4]byte
 
@@ -61,21 +58,4 @@ func parseNoteSignature(line string) (string, KeyId, []byte, error) {
 
 func WriteEd25519Signature(w io.Writer, origin string, keyId KeyId, signature *crypto.Ed25519Signature) error {
 	return writeNoteSignature(w, origin, keyId, signature[:])
-}
-
-// Input is a single signature line, with no trailing newline
-// character. If the line carries the right keyName and has a size
-// consistent with an Ed25519 signature line, returns the keyId and
-// signature. If line is syntactically valid but doesn't match these
-// requirements, ErrUnwantedSignature is returned.
-func ParseEd25519SignatureLine(line, keyName string) (KeyId, crypto.Ed25519Signature, error) {
-	name, keyId, blob, err := parseNoteSignature(line)
-	if err != nil {
-		return KeyId{}, crypto.Ed25519Signature{}, err
-	}
-	if len(blob) != crypto.Ed25519SignatureSize || name != keyName {
-		return KeyId{}, crypto.Ed25519Signature{}, ErrUnwantedSignature
-	}
-
-	return keyId, crypto.Ed25519Signature(blob), nil
 }
