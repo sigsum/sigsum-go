@@ -42,7 +42,7 @@ type MLDSA44Signer struct {
 }
 
 func NewMLDSA44Signer(key *MLDSA44PrivateKey) *MLDSA44Signer {
-	secret, err := mldsa.NewPrivateKey(mldsa.MLDSA44(), (*key)[:])
+	secret, err := mldsa.NewPrivateKey(mldsa.MLDSA44(), key[:])
 	if err != nil {
 		panic(fmt.Sprintf("failed to create MLDSA44 private key: %v", err))
 	}
@@ -54,8 +54,8 @@ func (s *MLDSA44Signer) Sign(msg []byte) (Signature, error) {
 	if err != nil {
 		return nil, err
 	}
-	if len(sig) != MLDSA44SignatureSize {
-		return nil, fmt.Errorf("internal error, unexpected signature size %d: ", len(sig))
+	if got := len(sig); got != MLDSA44SignatureSize {
+		return nil, fmt.Errorf("internal error, unexpected signature size %d: ", got)
 	}
 	return sig, nil
 }
