@@ -101,7 +101,7 @@ func TestGetTreeHead(t *testing.T) {
 
 	prevTree := merkle.NewEmptyTreeHead()
 
-	for i := 0; i < 100; i++ {
+	for i := range 100 {
 		// Ensures that batch is of zero size, so that first
 		// GetTreeHead returns an empty tree.
 		c := uint64(r.Intn(i + 1))
@@ -183,7 +183,7 @@ func TestGetTreeHeadErrors(t *testing.T) {
 
 func addLeaves(t *testing.T, log *testLog, signer *crypto.Ed25519Signer, id, count uint64) {
 	oldSize := log.tree.Size()
-	for j := uint64(0); j < count; j++ {
+	for j := range count {
 		var msg crypto.Hash
 		binary.BigEndian.PutUint64(msg[:], id)
 		binary.BigEndian.PutUint64(msg[8:], j)

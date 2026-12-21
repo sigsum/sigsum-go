@@ -48,7 +48,7 @@ func main() {
 	}
 
 	t := merkle.NewTree()
-	for i := uint64(0); i < newSize; i++ {
+	for i := range newSize {
 		h := crypto.Hash{}
 		binary.BigEndian.PutUint64(h[:8], i)
 		if !t.AddLeafHash(&h) {

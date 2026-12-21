@@ -14,7 +14,7 @@ func TestLogPolicy(t *testing.T) {
 	var cths []types.CosignedTreeHead
 	var logKeys []crypto.Ed25519PublicKey
 	var logHashes []crypto.Hash
-	for i := 0; i < 3; i++ {
+	for range 3 {
 		pub, s, err := crypto.NewEd25519KeyPair()
 		if err != nil {
 			t.Fatal(err)
@@ -76,7 +76,7 @@ func newTestData(t *testing.T, count int) testData {
 
 	origin := types.SigsumCheckpointOrigin(&logPub)
 
-	for i := 0; i < count; i++ {
+	for range count {
 		pub, s, err := crypto.NewEd25519KeyPair()
 		if err != nil {
 			t.Fatal(err)
@@ -175,7 +175,7 @@ func TestOneOfNWitnessPolicy(t *testing.T) {
 	// case (corresponding to i == 0) handled above.
 	for i := 1; i < 64; i++ {
 		present := make(map[crypto.Hash]checkpoint.Cosignature)
-		for j := 0; j < 6; j++ {
+		for j := range 6 {
 			if (i & (1 << j)) > 0 {
 				present[td.witnessHashes[j]] = td.cosignatures[j]
 			}
@@ -210,9 +210,9 @@ func TestTwoOfNWitnessPolicy(t *testing.T) {
 	}
 	// Exhaustive test, representing witness j using bit j of i.
 	// There are a total of 64 cases.
-	for i := 0; i < 64; i++ {
+	for i := range 64 {
 		present := make(map[crypto.Hash]checkpoint.Cosignature)
-		for j := 0; j < 6; j++ {
+		for j := range 6 {
 			if (i & (1 << j)) > 0 {
 				present[td.witnessHashes[j]] = td.cosignatures[j]
 			}

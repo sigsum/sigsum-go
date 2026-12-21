@@ -46,13 +46,12 @@ func (a *Alert) Unwrap() error {
 	return a.Err
 }
 
-func newAlert(t AlertType, msg string, args ...interface{}) *Alert {
+func newAlert(t AlertType, msg string, args ...any) *Alert {
 	return &Alert{Type: t, Err: fmt.Errorf(msg, args...)}
 }
 
 func ErrorAlertType(e error) AlertType {
-	var a *Alert
-	if errors.As(e, &a) {
+	if a, ok := errors.AsType[*Alert](e); ok {
 		return a.Type
 	}
 	return AlertOther

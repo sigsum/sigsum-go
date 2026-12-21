@@ -214,7 +214,7 @@ func main() {
 		if err != nil {
 			log.Fatal("Submit failed: %v", err)
 		}
-		for i := 0; i < len(proofs); i++ {
+		for i := range proofs {
 			if err := settings.withOutputFile(inputNames[i], ".proof", proofs[i].ToASCII); err != nil {
 				log.Fatal("Writing proof failed: %v", err)
 			}
