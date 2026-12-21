@@ -37,47 +37,49 @@ func TestWriteEd25519Signature(t *testing.T) {
 	}
 }
 
-func TestParseEd25519SignatureLine(t *testing.T) {
+func TestParseNoteSignature(t *testing.T) {
+	sig := crypto.Ed25519Signature{231, 159}
 	for _, table := range []struct {
 		in     string
+		name   string
 		id     KeyId
-		sig    crypto.Ed25519Signature
-		err    error
+		blob   []byte
 		errMsg string
 	}{
 		{
-			in:  "— example.org/log deadbeefAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
-			id:  KeyId{117, 230, 157, 109},
-			sig: crypto.Ed25519Signature{231, 159},
+			in:   "— example.org/log deadbeefAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+			name: "example.org/log",
+			id:   KeyId{117, 230, 157, 109},
+			blob: sig[:],
 		},
 		{
-			in:  "— example.org/log2 deadbeefAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
-			err: ErrUnwantedSignature,
+			in:   "— example.org/log2 deadbeefAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+			name: "example.org/log2",
+			id:   KeyId{117, 230, 157, 109},
+			blob: sig[:],
 		},
 		{
 			in:     "— example.org/log deadbeefAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
 			errMsg: "illegal base64 data",
 		},
 		{
-			in:  "— example.org/log deadbeefAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
-			err: ErrUnwantedSignature,
+			in:   "— example.org/log deadbeefAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+			name: "example.org/log",
+			id:   KeyId{117, 230, 157, 109},
+			blob: sig[:crypto.Ed25519SignatureSize-2],
 		},
 		{
-			in:  "— example.org/log dead",
-			err: ErrUnwantedSignature,
+			in:   "— example.org/log deadbeef",
+			name: "example.org/log",
+			id:   KeyId{117, 230, 157, 109},
+			blob: sig[:2],
 		},
 		{
 			in:     "—  example.org/log deadbeefAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
 			errMsg: "invalid signature line",
 		},
 	} {
-		keyId, signature, err := ParseEd25519SignatureLine(table.in, "example.org/log")
-		if table.err != nil {
-			if err != table.err {
-				t.Errorf("expected err %v on input %q, got %v", table.err, table.in, err)
-			}
-			continue
-		}
+		name, keyId, blob, err := parseNoteSignature(table.in)
 		if table.errMsg != "" {
 			if err == nil || !strings.Contains(err.Error(), table.errMsg) {
 				t.Errorf("expected err %q on input %q, got %v", table.errMsg, table.in, err)
@@ -88,11 +90,15 @@ func TestParseEd25519SignatureLine(t *testing.T) {
 			t.Errorf("failed on input %q: %v", table.in, err)
 			continue
 		}
+
+		if got, want := name, table.name; got != want {
+			t.Errorf("bad key name on input %q, got %v, want %v", table.in, got, want)
+		}
 		if got, want := keyId, table.id; got != want {
 			t.Errorf("bad key id on input %q, got %v, want %v", table.in, got, want)
 		}
-		if got, want := signature, table.sig; got != want {
-			t.Errorf("bad signature on input %q, got %v, want %v", table.in, got, want)
+		if got, want := blob, table.blob; !bytes.Equal(got, want) {
+			t.Errorf("bad signature blob on input %q, got %v, want %v", table.in, got, want)
 		}
 	}
 }

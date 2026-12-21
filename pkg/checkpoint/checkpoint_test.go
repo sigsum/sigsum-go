@@ -3,6 +3,7 @@ package checkpoint
 import (
 	"bytes"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -62,7 +63,7 @@ func TestCheckpointFromASCII(t *testing.T) {
 	if err := cp.FromASCII(bytes.NewBufferString(testCheckpointASCII)); err != nil {
 		t.Fatal(err)
 	}
-	if cp != testCheckpoint {
+	if !checkpointEqual(&cp, &testCheckpoint) {
 		t.Errorf("FromASCII failed, got:\n%v,\nwanted:\n%v", cp, testCheckpoint)
 	}
 }
@@ -146,7 +147,7 @@ func TestCheckpointVerifyIgnoreExtraSignature(t *testing.T) {
 	validSig := sigs[0]
 	// Ed25519 size
 	exampleSig := "— example.org/log2 DEADBEEFAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
-	alienSig := "— example.org/log DEAD"
+	alienSig := "— example.org/log DEADBEEF"
 	badSig := "— example.org/log DEADB"
 
 	for _, table := range []struct {
@@ -226,7 +227,9 @@ func TestCheckpointVerifyCosignatureByKey(t *testing.T) {
 	}
 	signer := crypto.NewEd25519Signer(&crypto.Ed25519PrivateKey{17})
 	pub := signer.Ed25519Public()
-	cosignature, err := testCheckpoint.VerifyCosignatureByKey(cosignatures, &pub)
+	cp := testCheckpoint
+	cp.Cosignatures = cosignatures
+	cosignature, err := cp.VerifyCosignatureByKey(&pub)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -236,7 +239,7 @@ func TestCheckpointVerifyCosignatureByKey(t *testing.T) {
 
 	// Try invalidating the cosignature.
 	cosignatures[1].Timestamp++
-	_, err = testCheckpoint.VerifyCosignatureByKey(cosignatures, &pub)
+	_, err = testCheckpoint.VerifyCosignatureByKey(&pub)
 	if err == nil {
 		t.Errorf("bad cosignature not rejected")
 	}
@@ -352,4 +355,12 @@ func newHashBufferInc(t *testing.T) crypto.Hash {
 		buf[i] = byte(i)
 	}
 	return buf
+}
+
+func checkpointEqual(a, b *Checkpoint) bool {
+	return a.TreeHead == b.TreeHead &&
+		a.Origin == b.Origin &&
+		a.Signature == b.Signature &&
+		a.KeyId == b.KeyId &&
+		slices.Equal(a.Cosignatures, b.Cosignatures)
 }
